@@ -11,6 +11,53 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createInvite = `-- name: CreateInvite :one
+INSERT INTO invites (id, incident_id, role, token_hash, expires_at, max_uses)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, incident_id, role, expires_at, max_uses, uses, revoked_at
+`
+
+type CreateInviteParams struct {
+	ID         pgtype.UUID        `json:"id"`
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	Role       string             `json:"role"`
+	TokenHash  []byte             `json:"token_hash"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	MaxUses    pgtype.Int4        `json:"max_uses"`
+}
+
+type CreateInviteRow struct {
+	ID         pgtype.UUID        `json:"id"`
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	Role       string             `json:"role"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	MaxUses    pgtype.Int4        `json:"max_uses"`
+	Uses       int32              `json:"uses"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
+func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (CreateInviteRow, error) {
+	row := q.db.QueryRow(ctx, createInvite,
+		arg.ID,
+		arg.IncidentID,
+		arg.Role,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.MaxUses,
+	)
+	var i CreateInviteRow
+	err := row.Scan(
+		&i.ID,
+		&i.IncidentID,
+		&i.Role,
+		&i.ExpiresAt,
+		&i.MaxUses,
+		&i.Uses,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const createParticipant = `-- name: CreateParticipant :one
 INSERT INTO participants (id, incident_id, display_name, org, role, callsign, joined_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -84,6 +131,144 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (C
 		&i.ID,
 		&i.ParticipantID,
 		&i.ExpiresAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getSessionWithParticipant = `-- name: GetSessionWithParticipant :one
+SELECT
+  s.id AS session_id,
+  s.participant_id,
+  s.expires_at,
+  s.revoked_at,
+  p.incident_id,
+  p.display_name,
+  p.org,
+  p.role,
+  p.callsign,
+  p.left_at,
+  p.removed_at,
+  i.status AS incident_status
+FROM sessions s
+JOIN participants p ON p.id = s.participant_id
+JOIN incidents i ON i.id = p.incident_id
+WHERE s.token_hash = $1
+`
+
+type GetSessionWithParticipantRow struct {
+	SessionID      pgtype.UUID        `json:"session_id"`
+	ParticipantID  pgtype.UUID        `json:"participant_id"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt      pgtype.Timestamptz `json:"revoked_at"`
+	IncidentID     pgtype.UUID        `json:"incident_id"`
+	DisplayName    string             `json:"display_name"`
+	Org            string             `json:"org"`
+	Role           string             `json:"role"`
+	Callsign       string             `json:"callsign"`
+	LeftAt         pgtype.Timestamptz `json:"left_at"`
+	RemovedAt      pgtype.Timestamptz `json:"removed_at"`
+	IncidentStatus string             `json:"incident_status"`
+}
+
+func (q *Queries) GetSessionWithParticipant(ctx context.Context, tokenHash []byte) (GetSessionWithParticipantRow, error) {
+	row := q.db.QueryRow(ctx, getSessionWithParticipant, tokenHash)
+	var i GetSessionWithParticipantRow
+	err := row.Scan(
+		&i.SessionID,
+		&i.ParticipantID,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.IncidentID,
+		&i.DisplayName,
+		&i.Org,
+		&i.Role,
+		&i.Callsign,
+		&i.LeftAt,
+		&i.RemovedAt,
+		&i.IncidentStatus,
+	)
+	return i, err
+}
+
+const listInvitesByIncident = `-- name: ListInvitesByIncident :many
+SELECT id, incident_id, role, expires_at, max_uses, uses, revoked_at
+FROM invites
+WHERE incident_id = $1
+ORDER BY expires_at DESC, id DESC
+`
+
+type ListInvitesByIncidentRow struct {
+	ID         pgtype.UUID        `json:"id"`
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	Role       string             `json:"role"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	MaxUses    pgtype.Int4        `json:"max_uses"`
+	Uses       int32              `json:"uses"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
+func (q *Queries) ListInvitesByIncident(ctx context.Context, incidentID pgtype.UUID) ([]ListInvitesByIncidentRow, error) {
+	rows, err := q.db.Query(ctx, listInvitesByIncident, incidentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInvitesByIncidentRow{}
+	for rows.Next() {
+		var i ListInvitesByIncidentRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IncidentID,
+			&i.Role,
+			&i.ExpiresAt,
+			&i.MaxUses,
+			&i.Uses,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeInvite = `-- name: RevokeInvite :one
+UPDATE invites
+SET revoked_at = $3
+WHERE id = $1 AND incident_id = $2 AND revoked_at IS NULL
+RETURNING id, incident_id, role, expires_at, max_uses, uses, revoked_at
+`
+
+type RevokeInviteParams struct {
+	ID         pgtype.UUID        `json:"id"`
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
+type RevokeInviteRow struct {
+	ID         pgtype.UUID        `json:"id"`
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	Role       string             `json:"role"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	MaxUses    pgtype.Int4        `json:"max_uses"`
+	Uses       int32              `json:"uses"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
+func (q *Queries) RevokeInvite(ctx context.Context, arg RevokeInviteParams) (RevokeInviteRow, error) {
+	row := q.db.QueryRow(ctx, revokeInvite, arg.ID, arg.IncidentID, arg.RevokedAt)
+	var i RevokeInviteRow
+	err := row.Scan(
+		&i.ID,
+		&i.IncidentID,
+		&i.Role,
+		&i.ExpiresAt,
+		&i.MaxUses,
+		&i.Uses,
 		&i.RevokedAt,
 	)
 	return i, err

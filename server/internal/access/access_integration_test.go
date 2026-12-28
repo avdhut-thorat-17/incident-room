@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -199,5 +200,118 @@ func TestCreateIncident(t *testing.T) {
 	}
 	if storedCount != 1 {
 		t.Fatalf("storedCount = %d, want 1", storedCount)
+	}
+}
+
+func createIncidentAsOperator(t *testing.T, env *testEnv, title string) (incID uuid.UUID, cookie *http.Cookie) {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{
+		"title":     title,
+		"kind":      "fire",
+		"siteId":    "chem-1",
+		"ownerName": "Owner",
+		"ownerOrg":  "SiteOps",
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/incidents", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+testOperatorKey)
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create incident status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Incident struct {
+			ID string `json:"id"`
+		} `json:"incident"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode incident: %v", err)
+	}
+	id, err := uuid.Parse(resp.Incident.ID)
+	if err != nil {
+		t.Fatalf("parse incident id: %v", err)
+	}
+	return id, rec.Result().Cookies()[0]
+}
+
+func TestInvitesLifecycle(t *testing.T) {
+	env := setupTestEnv(t)
+	incA, ownerA := createIncidentAsOperator(t, env, "Incident A")
+	incB, ownerB := createIncidentAsOperator(t, env, "Incident B")
+
+	// Reject owner role invite.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/incidents/"+incA.String()+"/invites", bytes.NewBufferString(`{"role":"owner"}`))
+	req.AddCookie(ownerA)
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("owner invite status = %d, want 400", rec.Code)
+	}
+
+	// Create responder invite with custom TTL & maxUses.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/incidents/"+incA.String()+"/invites", bytes.NewBufferString(`{"role":"responder","expiresInMinutes":60,"maxUses":5}`))
+	req.AddCookie(ownerA)
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create invite status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		Invite struct {
+			ID      string `json:"id"`
+			Role    string `json:"role"`
+			MaxUses *int32 `json:"maxUses"`
+		} `json:"invite"`
+		Link string `json:"link"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode invite: %v", err)
+	}
+	if !strings.HasPrefix(created.Link, "https://room.example/j#") {
+		t.Fatalf("link = %q, want fragment link prefix", created.Link)
+	}
+	rawToken := strings.TrimPrefix(created.Link, "https://room.example/j#")
+	if len(rawToken) < 40 {
+		t.Fatalf("token too short: %d", len(rawToken))
+	}
+	if created.Invite.MaxUses == nil || *created.Invite.MaxUses != 5 {
+		t.Fatalf("maxUses = %v, want 5", created.Invite.MaxUses)
+	}
+
+	// Owner of B cannot revoke A's invite (cross-incident isolation -> 404).
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/incidents/"+incB.String()+"/invites/"+created.Invite.ID, nil)
+	req.AddCookie(ownerB)
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("cross-incident revoke status = %d, want 404", rec.Code)
+	}
+
+	// List invites on A never leaks raw token or hash.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/incidents/"+incA.String()+"/invites", nil)
+	req.AddCookie(ownerA)
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list invites status = %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), rawToken) || strings.Contains(rec.Body.String(), "tokenHash") {
+		t.Fatalf("list invites leaked token material: %s", rec.Body.String())
+	}
+
+	// Revoke invite succeeds once, second revoke returns 404.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/incidents/"+incA.String()+"/invites/"+created.Invite.ID, nil)
+	req.AddCookie(ownerA)
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("revoke invite status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/incidents/"+incA.String()+"/invites/"+created.Invite.ID, nil)
+	req.AddCookie(ownerA)
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("double revoke status = %d, want 404", rec.Code)
 	}
 }

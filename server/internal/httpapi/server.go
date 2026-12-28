@@ -51,6 +51,17 @@ func NewRouter(opts Options) http.Handler {
 	if opts.Access != nil {
 		r.Route("/api/v1", func(api chi.Router) {
 			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
+
+			api.Route("/incidents/{incidentId}", func(inc chi.Router) {
+				inc.Use(opts.Access.RequireSession)
+
+				inc.Group(func(owner chi.Router) {
+					owner.Use(access.RequireAction(access.ActionManageInvites))
+					owner.Post("/invites", opts.Access.CreateInvite)
+					owner.Get("/invites", opts.Access.ListInvites)
+					owner.Delete("/invites/{inviteId}", opts.Access.RevokeInvite)
+				})
+			})
 		})
 	}
 
