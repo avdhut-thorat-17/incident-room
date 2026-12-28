@@ -1,0 +1,40 @@
+{
+  "evaluate": [
+    { "name": "viewer live at 0ms", "source": "viewer_link", "ageMs": 0, "linkLost": false, "want": "live" },
+    { "name": "viewer live at 5000ms", "source": "viewer_link", "ageMs": 5000, "linkLost": false, "want": "live" },
+    { "name": "viewer delayed at 5001ms", "source": "viewer_link", "ageMs": 5001, "linkLost": false, "want": "delayed" },
+    { "name": "viewer delayed at 10000ms", "source": "viewer_link", "ageMs": 10000, "linkLost": false, "want": "delayed" },
+    { "name": "viewer disconnected at 10001ms", "source": "viewer_link", "ageMs": 10001, "linkLost": false, "want": "disconnected" },
+    { "name": "viewer disconnected when socket closed", "source": "viewer_link", "ageMs": 100, "linkLost": true, "want": "disconnected" },
+    { "name": "viewer unavailable when never received", "source": "viewer_link", "ageMs": null, "linkLost": false, "want": "unavailable" },
+
+    { "name": "position unavailable", "source": "position", "ageMs": null, "linkLost": false, "want": "unavailable" },
+    { "name": "position live at 15000ms", "source": "position", "ageMs": 15000, "linkLost": false, "want": "live" },
+    { "name": "position delayed at 15001ms", "source": "position", "ageMs": 15001, "linkLost": false, "want": "delayed" },
+    { "name": "position delayed at 45000ms", "source": "position", "ageMs": 45000, "linkLost": false, "want": "delayed" },
+    { "name": "position stale at 45001ms", "source": "position", "ageMs": 45001, "linkLost": false, "want": "stale" },
+    { "name": "position disconnected when link lost", "source": "position", "ageMs": 2000, "linkLost": true, "want": "disconnected" },
+
+    { "name": "telemetry live at 3000ms", "source": "telemetry", "ageMs": 3000, "linkLost": false, "want": "live" },
+    { "name": "telemetry delayed at 3001ms", "source": "telemetry", "ageMs": 3001, "linkLost": false, "want": "delayed" },
+    { "name": "telemetry delayed at 10000ms", "source": "telemetry", "ageMs": 10000, "linkLost": false, "want": "delayed" },
+    { "name": "telemetry stale at 10001ms", "source": "telemetry", "ageMs": 10001, "linkLost": false, "want": "stale" },
+    { "name": "telemetry disconnected when link silent", "source": "telemetry", "ageMs": 500, "linkLost": true, "want": "disconnected" },
+
+    { "name": "video live at 1500ms", "source": "video", "ageMs": 1500, "linkLost": false, "want": "live" },
+    { "name": "video delayed at 1501ms", "source": "video", "ageMs": 1501, "linkLost": false, "want": "delayed" },
+    { "name": "video delayed at 5000ms", "source": "video", "ageMs": 5000, "linkLost": false, "want": "delayed" },
+    { "name": "video stale at 5001ms", "source": "video", "ageMs": 5001, "linkLost": false, "want": "stale" },
+    { "name": "video disconnected when track lost", "source": "video", "ageMs": 200, "linkLost": true, "want": "disconnected" }
+  ],
+  "effective": [
+    { "source": "live", "viewerLink": "live", "want": "live" },
+    { "source": "live", "viewerLink": "delayed", "want": "delayed" },
+    { "source": "live", "viewerLink": "disconnected", "want": "disconnected" },
+    { "source": "delayed", "viewerLink": "live", "want": "delayed" },
+    { "source": "stale", "viewerLink": "delayed", "want": "stale" },
+    { "source": "stale", "viewerLink": "disconnected", "want": "disconnected" },
+    { "source": "unavailable", "viewerLink": "disconnected", "want": "unavailable" },
+    { "source": "unavailable", "viewerLink": "live", "want": "unavailable" }
+  ]
+}

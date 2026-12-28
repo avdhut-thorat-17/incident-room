@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 )
 
 type joinRequest struct {
@@ -226,10 +227,32 @@ func (h *Handler) Join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	joinedBody, _ := eventlog.CanonicalJSON(map[string]string{
+		"participantId": partID.String(),
+		"displayName":   participant.DisplayName,
+		"org":           participant.Org,
+		"role":          participant.Role,
+		"callsign":      participant.Callsign,
+	})
+	if _, _, err := eventlog.Append(ctx, tx, eventlog.AppendParams{
+		IncidentID: incID,
+		Type:       "participant.joined",
+		ActorID:    &partID,
+		RecordedAt: now,
+		Body:       joinedBody,
+	}); err != nil {
+		h.logger.Error("append participant.joined failed", "incident_id", incID.String(), "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to join incident.")
+		return
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		h.logger.Error("commit join failed", "incident_id", incID.String(), "err", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to join incident.")
 		return
+	}
+	if h.onEvent != nil {
+		h.onEvent(incID)
 	}
 
 	h.logger.Info("participant joined",

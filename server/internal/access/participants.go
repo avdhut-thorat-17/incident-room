@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 )
 
 // ListParticipants handles GET /api/v1/incidents/{incidentId}/participants (any member).
@@ -77,9 +78,30 @@ func (h *Handler) Leave(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to leave incident.")
 		return
 	}
+	leftBody, _ := eventlog.CanonicalJSON(map[string]string{
+		"participantId": sess.ParticipantID.String(),
+		"callsign":      row.Callsign,
+	})
+	if _, _, err := eventlog.Append(ctx, tx, eventlog.AppendParams{
+		IncidentID: sess.IncidentID,
+		Type:       "participant.left",
+		ActorID:    &sess.ParticipantID,
+		RecordedAt: now,
+		Body:       leftBody,
+	}); err != nil {
+		h.logger.Error("append participant.left failed", "incident_id", sess.IncidentID.String(), "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to leave incident.")
+		return
+	}
 	if err := tx.Commit(ctx); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to leave incident.")
 		return
+	}
+	if h.onEvent != nil {
+		h.onEvent(sess.IncidentID)
+	}
+	if h.onDisconnect != nil {
+		h.onDisconnect(sess.IncidentID, sess.ParticipantID, "left")
 	}
 
 	h.logger.Info("participant left",
@@ -141,9 +163,30 @@ func (h *Handler) RemoveParticipant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to remove participant.")
 		return
 	}
+	removedBody, _ := eventlog.CanonicalJSON(map[string]string{
+		"participantId": targetID.String(),
+		"callsign":      row.Callsign,
+	})
+	if _, _, err := eventlog.Append(ctx, tx, eventlog.AppendParams{
+		IncidentID: sess.IncidentID,
+		Type:       "participant.removed",
+		ActorID:    &sess.ParticipantID,
+		RecordedAt: now,
+		Body:       removedBody,
+	}); err != nil {
+		h.logger.Error("append participant.removed failed", "incident_id", sess.IncidentID.String(), "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to remove participant.")
+		return
+	}
 	if err := tx.Commit(ctx); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to remove participant.")
 		return
+	}
+	if h.onEvent != nil {
+		h.onEvent(sess.IncidentID)
+	}
+	if h.onDisconnect != nil {
+		h.onDisconnect(sess.IncidentID, targetID, "removed")
 	}
 
 	h.logger.Info("participant removed",
