@@ -22,6 +22,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/httpapi"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 )
 
@@ -45,6 +46,7 @@ func main() {
 		readyCheck func(context.Context) error
 		accessH    *access.Handler
 		incidentH  *incident.Handler
+		mappingH   *mapping.Handler
 		hub        *realtime.Hub
 	)
 	if cfg.DatabaseURL != "" {
@@ -193,6 +195,11 @@ func main() {
 			OnEvent:    hub.Notify,
 			OnlineList: hub.OnlineParticipants,
 		})
+		mappingH = mapping.NewHandler(mapping.Options{
+			Pool:    pool,
+			Logger:  logger,
+			OnEvent: hub.Notify,
+		})
 	} else {
 		logger.Warn("DATABASE_URL not set; API routes disabled")
 	}
@@ -202,6 +209,7 @@ func main() {
 		ReadyCheck:     readyCheck,
 		Access:         accessH,
 		Incident:       incidentH,
+		Mapping:        mappingH,
 		Realtime:       hub,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})
