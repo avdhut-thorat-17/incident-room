@@ -15,3 +15,11 @@ Short records for decisions made beyond or refining `IMPLEMENTATION_GUIDE.md`.
 - **Decision:** Use `npm` with a committed `package-lock.json` for `web/`. Use Go module-pinned tool versions (via `go run` with pinned versions or `go.mod` `tool` directives) and standard `Makefile` targets so builds stay reproducible.
 - **Rejected:** Requiring unpinned global installs.
 - **Cost:** Slightly slower first tool invocation before Go module cache warms up.
+
+## ADR-003: Multi-arch PostGIS container image
+
+- **Context:** The official `postgis/postgis:17-3.5` image only publishes `linux/amd64` manifests and fails on Apple Silicon (`linux/arm64/v8`) without emulation.
+- **Decision:** Use `imresamu/postgis:17-3.5` (multi-arch `linux/amd64` + `linux/arm64/v8`, PostgreSQL 17 + PostGIS 3.5) in both `deploy/docker-compose.yml` and `testcontainers` tests.
+- **Rejected:** Requiring `platform: linux/amd64` emulation (slower and fragile for local `testcontainers` runs on ARM64).
+- **Cost:** Relies on a community multi-arch build instead of the official amd64-only image.
+
