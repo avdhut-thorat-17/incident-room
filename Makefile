@@ -4,6 +4,9 @@ COMPOSE_FILE := deploy/docker-compose.yml
 ENV_FILE := .env
 COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
 
+GOOSE_VERSION := v3.30.2
+SQLC_VERSION := v1.31.1
+
 .PHONY: up down dev test lint e2e check seed demo migrate migrate-down sqlc build
 
 up:
@@ -33,14 +36,14 @@ check: lint test build
 
 migrate:
 	@test -f $(ENV_FILE) || (echo "Missing .env — copy .env.example to .env first" && exit 1)
-	@sh -c 'set -a && . ./$(ENV_FILE) && set +a && cd server && go run github.com/pressly/goose/v3/cmd/goose -dir migrations postgres "$$MIGRATE_DATABASE_URL" up'
+	@sh -c 'set -a && . ./$(ENV_FILE) && set +a && cd server && go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION) -dir migrations postgres "$$MIGRATE_DATABASE_URL" up'
 
 migrate-down:
 	@test -f $(ENV_FILE) || (echo "Missing .env — copy .env.example to .env first" && exit 1)
-	@sh -c 'set -a && . ./$(ENV_FILE) && set +a && cd server && go run github.com/pressly/goose/v3/cmd/goose -dir migrations postgres "$$MIGRATE_DATABASE_URL" down'
+	@sh -c 'set -a && . ./$(ENV_FILE) && set +a && cd server && go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION) -dir migrations postgres "$$MIGRATE_DATABASE_URL" down'
 
 sqlc:
-	cd server && go run github.com/sqlc-dev/sqlc/cmd/sqlc generate
+	cd server && go run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) generate
 
 e2e:
 	@echo "E2E tests not yet implemented (Phase 8+)"
