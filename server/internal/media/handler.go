@@ -165,20 +165,37 @@ func (h *StoreHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 
-	if _, err := db.New(tx).InsertMedia(ctx, db.InsertMediaParams{
-		ID:         access.ToPGUUID(mediaID),
-		IncidentID: access.ToPGUUID(sess.IncidentID),
-		UploaderID: access.ToPGUUID(sess.ParticipantID),
-		Kind:       kind,
-		Mime:       mime,
-		Bytes:      n,
-		Sha256:     sum[:],
-		StorageKey: storageKey,
-		CapturedAt: pgtype.Timestamptz{Time: now, Valid: true},
-		Column11:   latPG.Float64,
-		Column12:   lonPG.Float64,
-		HeadingDeg: hdgPG,
-	}); err != nil {
+	var insertErr error
+	if latPG.Valid && lonPG.Valid {
+		_, insertErr = db.New(tx).InsertMediaWithLocation(ctx, db.InsertMediaWithLocationParams{
+			ID:         access.ToPGUUID(mediaID),
+			IncidentID: access.ToPGUUID(sess.IncidentID),
+			UploaderID: access.ToPGUUID(sess.ParticipantID),
+			Kind:       kind,
+			Mime:       mime,
+			Bytes:      n,
+			Sha256:     sum[:],
+			StorageKey: storageKey,
+			CapturedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			Column11:   lonPG.Float64,
+			Column12:   latPG.Float64,
+			HeadingDeg: hdgPG,
+		})
+	} else {
+		_, insertErr = db.New(tx).InsertMedia(ctx, db.InsertMediaParams{
+			ID:         access.ToPGUUID(mediaID),
+			IncidentID: access.ToPGUUID(sess.IncidentID),
+			UploaderID: access.ToPGUUID(sess.ParticipantID),
+			Kind:       kind,
+			Mime:       mime,
+			Bytes:      n,
+			Sha256:     sum[:],
+			StorageKey: storageKey,
+			CapturedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			HeadingDeg: hdgPG,
+		})
+	}
+	if insertErr != nil {
 		_ = h.blobs.Delete(ctx, storageKey)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": map[string]string{"code": "internal_error", "message": "Failed to record media."}})
 		return

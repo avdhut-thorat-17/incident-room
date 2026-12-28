@@ -4,11 +4,18 @@ INSERT INTO media (
   storage_key, thumb_key, captured_at, location, heading_deg, audience
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7,
-  $8, $9, $10,
-  CASE WHEN $11::float8 IS NOT NULL AND $12::float8 IS NOT NULL
-    THEN ST_SetSRID(ST_MakePoint($12::float8, $11::float8), 4326)
-    ELSE NULL END,
-  $13, $14
+  $8, $9, $10, NULL, $11, $12
+)
+RETURNING id, incident_id, uploader_id, kind, mime, bytes, sha256,
+  storage_key, thumb_key, captured_at, heading_deg, audience;
+
+-- name: InsertMediaWithLocation :one
+INSERT INTO media (
+  id, incident_id, uploader_id, kind, mime, bytes, sha256,
+  storage_key, thumb_key, captured_at, location, heading_deg, audience
+) VALUES (
+  $1, $2, $3, $4, $5, $6, $7,
+  $8, $9, $10, ST_SetSRID(ST_MakePoint($11::float8, $12::float8), 4326), $13, $14
 )
 RETURNING id, incident_id, uploader_id, kind, mime, bytes, sha256,
   storage_key, thumb_key, captured_at, heading_deg, audience;

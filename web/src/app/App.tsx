@@ -4,6 +4,7 @@ import { IncidentHeader } from '../features/incident/IncidentHeader';
 import { LocationControls } from '../features/location/LocationControls';
 import { usePositionSharing, type PositionUpdate } from '../features/location/usePositionSharing';
 import { PresenceList, type PresenceMember } from '../features/presence/PresenceList';
+import { FieldActionBar } from '../ui/FieldActionBar';
 import { ViewerLinkBanner } from '../freshness/ViewerLinkBanner';
 import { effective, evaluate } from '../freshness/freshness';
 import type { ParticipantMarkerData } from '../map/IncidentMap';
@@ -183,13 +184,19 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
 
   return (
     <div className="flex min-h-dvh flex-col bg-neutral-950 text-neutral-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-amber-400 focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-neutral-950"
+      >
+        Skip to content
+      </a>
       <IncidentHeader
         title={session.incident.title}
         status={displayedStatus}
         startedAt={session.incident.startedAt}
       />
       <ViewerLinkBanner />
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 p-4 lg:flex-row">
+      <main id="main-content" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 p-4 lg:flex-row">
         <div className="flex h-[55dvh] min-h-80 flex-1 flex-col gap-3 lg:h-auto">
           <Suspense
             fallback={
@@ -213,13 +220,34 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
             onTogglePin={() => location.setPinMode((v) => !v)}
           />
         </div>
-        <aside className="w-full lg:w-80">
+        <aside aria-label="Participants" className="w-full lg:w-80">
           <h2 className="mb-2 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
             Participants ({enrichedMembers.length})
           </h2>
           <PresenceList members={enrichedMembers} viewerLink={viewerLink} />
         </aside>
       </main>
+      <FieldActionBar
+        onReport={() => {
+          location.setPinMode(true);
+        }}
+        onMessage={() => {
+          document.getElementById('main-content')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+        onDroneView={() => {
+          document.getElementById('main-content')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+        onNeedHelp={() => {
+          void fetch(`/api/v1/incidents/${session.incident.id}/messages`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ text: 'I need help at my last known position.', priority: 'help' }),
+          }).catch(() => {
+            // Offline outbox handles retries.
+          });
+        }}
+      />
     </div>
   );
 }

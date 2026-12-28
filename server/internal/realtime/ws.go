@@ -9,6 +9,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/obs"
 )
 
 // ServeWS upgrades GET /api/v1/incidents/{incidentId}/ws for an authenticated session.
@@ -84,7 +85,9 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 	<-jr.done
 
+	obs.Default.OpenSockets.Add(1)
 	defer func() {
+		obs.Default.OpenSockets.Add(-1)
 		select {
 		case d.leave <- sub:
 		case <-d.stop:

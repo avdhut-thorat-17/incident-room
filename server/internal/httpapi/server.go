@@ -16,6 +16,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/media"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/obs"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/review"
 )
@@ -35,6 +36,8 @@ type Options struct {
 	Realtime       *realtime.Hub
 	AllowedOrigins []string
 	JoinLimiter    *access.RateLimiter
+	MessageLimiter *access.RateLimiter
+	UploadLimiter  *access.RateLimiter
 }
 
 // NewRouter constructs the chi router with baseline middleware, health endpoints, and API routes.
@@ -48,6 +51,14 @@ func NewRouter(opts Options) http.Handler {
 	joinLimiter := opts.JoinLimiter
 	if joinLimiter == nil {
 		joinLimiter = access.NewRateLimiter(20, time.Minute)
+	}
+	messageLimiter := opts.MessageLimiter
+	if messageLimiter == nil {
+		messageLimiter = access.NewRateLimiter(60, time.Minute)
+	}
+	uploadLimiter := opts.UploadLimiter
+	if uploadLimiter == nil {
+		uploadLimiter = access.NewRateLimiter(20, time.Minute)
 	}
 
 	r := chi.NewRouter()
@@ -70,6 +81,8 @@ func NewRouter(opts Options) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+
+	r.Handle("/metrics", obs.Default)
 
 	if opts.Access != nil {
 		r.Route("/api/v1", func(api chi.Router) {
@@ -114,14 +127,14 @@ func NewRouter(opts Options) http.Handler {
 					inc.Post("/media-token", opts.Media.ServeMediaToken)
 				}
 				if opts.MediaStore != nil {
-					inc.Post("/media", opts.MediaStore.Upload)
+					inc.With(uploadLimiter.Middleware).Post("/media", opts.MediaStore.Upload)
 					inc.Get("/media/{mid}", opts.MediaStore.Download)
 				}
 				if opts.Comms != nil {
 					inc.Get("/groups", opts.Comms.ListGroups)
 					inc.With(access.RequireAction(access.ActionManageGroups)).Post("/groups", opts.Comms.CreateGroup)
 					inc.Get("/messages", opts.Comms.ListMessages)
-					inc.Post("/messages", opts.Comms.SendMessage)
+					inc.With(messageLimiter.Middleware).Post("/messages", opts.Comms.SendMessage)
 					inc.Post("/messages/{mid}/ack", opts.Comms.AckMessage)
 					inc.Get("/messages/{mid}/receipts", opts.Comms.GetReceipts)
 					inc.With(access.RequireAction(access.ActionManageRollcall)).Post("/rollcalls", opts.Comms.CreateRollCall)
@@ -155,6 +168,10 @@ func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
