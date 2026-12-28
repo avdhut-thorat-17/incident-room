@@ -18,7 +18,7 @@ down:
 
 dev:
 	@echo "Starting server and web dev servers (Ctrl-C to stop)..."
-	@sh -c 'trap "kill 0" INT TERM; (cd server && go run ./cmd/api) & (cd web && npm run dev) & wait'
+	@sh -c 'trap "kill 0" INT TERM; if [ -f ./$(ENV_FILE) ]; then set -a && . ./$(ENV_FILE) && set +a; fi; (cd server && go run ./cmd/api) & (cd web && npm run dev) & wait'
 
 lint:
 	cd server && go vet ./...
@@ -53,7 +53,7 @@ e2e:
 	@echo "E2E tests not yet implemented (Phase 8+)"
 
 seed:
-	@echo "Seed script not yet implemented (Phase 10)"
+	./scripts/seed.sh
 
 demo:
-	@echo "Demo command not yet implemented (Phase 10)"
+	./scripts/demo.sh
