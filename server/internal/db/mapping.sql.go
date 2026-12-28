@@ -11,6 +11,56 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const assignFeatureGroup = `-- name: AssignFeatureGroup :one
+UPDATE map_features
+SET assigned_group = $3
+WHERE id = $1 AND incident_id = $2 AND superseded_at IS NULL
+RETURNING id, version, incident_id, kind, callsign, label,
+  ST_AsGeoJSON(geom)::text AS geom_json,
+  status, assigned_group, created_by, created_at, superseded_at
+`
+
+type AssignFeatureGroupParams struct {
+	ID            pgtype.UUID `json:"id"`
+	IncidentID    pgtype.UUID `json:"incident_id"`
+	AssignedGroup pgtype.UUID `json:"assigned_group"`
+}
+
+type AssignFeatureGroupRow struct {
+	ID            pgtype.UUID        `json:"id"`
+	Version       int32              `json:"version"`
+	IncidentID    pgtype.UUID        `json:"incident_id"`
+	Kind          string             `json:"kind"`
+	Callsign      string             `json:"callsign"`
+	Label         string             `json:"label"`
+	GeomJson      string             `json:"geom_json"`
+	Status        pgtype.Text        `json:"status"`
+	AssignedGroup pgtype.UUID        `json:"assigned_group"`
+	CreatedBy     pgtype.UUID        `json:"created_by"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	SupersededAt  pgtype.Timestamptz `json:"superseded_at"`
+}
+
+func (q *Queries) AssignFeatureGroup(ctx context.Context, arg AssignFeatureGroupParams) (AssignFeatureGroupRow, error) {
+	row := q.db.QueryRow(ctx, assignFeatureGroup, arg.ID, arg.IncidentID, arg.AssignedGroup)
+	var i AssignFeatureGroupRow
+	err := row.Scan(
+		&i.ID,
+		&i.Version,
+		&i.IncidentID,
+		&i.Kind,
+		&i.Callsign,
+		&i.Label,
+		&i.GeomJson,
+		&i.Status,
+		&i.AssignedGroup,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.SupersededAt,
+	)
+	return i, err
+}
+
 const countDistinctFeaturesByPrefix = `-- name: CountDistinctFeaturesByPrefix :one
 SELECT count(DISTINCT id)::int
 FROM map_features
@@ -187,6 +237,68 @@ func (q *Queries) ListActiveFeaturesByIncident(ctx context.Context, incidentID p
 	items := []ListActiveFeaturesByIncidentRow{}
 	for rows.Next() {
 		var i ListActiveFeaturesByIncidentRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.IncidentID,
+			&i.Kind,
+			&i.Callsign,
+			&i.Label,
+			&i.GeomJson,
+			&i.Status,
+			&i.AssignedGroup,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.SupersededAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecentlySupersededFeatures = `-- name: ListRecentlySupersededFeatures :many
+SELECT id, version, incident_id, kind, callsign, label,
+  ST_AsGeoJSON(geom)::text AS geom_json,
+  status, assigned_group, created_by, created_at, superseded_at
+FROM map_features
+WHERE incident_id = $1 AND superseded_at IS NOT NULL AND superseded_at >= $2
+ORDER BY superseded_at DESC
+`
+
+type ListRecentlySupersededFeaturesParams struct {
+	IncidentID   pgtype.UUID        `json:"incident_id"`
+	SupersededAt pgtype.Timestamptz `json:"superseded_at"`
+}
+
+type ListRecentlySupersededFeaturesRow struct {
+	ID            pgtype.UUID        `json:"id"`
+	Version       int32              `json:"version"`
+	IncidentID    pgtype.UUID        `json:"incident_id"`
+	Kind          string             `json:"kind"`
+	Callsign      string             `json:"callsign"`
+	Label         string             `json:"label"`
+	GeomJson      string             `json:"geom_json"`
+	Status        pgtype.Text        `json:"status"`
+	AssignedGroup pgtype.UUID        `json:"assigned_group"`
+	CreatedBy     pgtype.UUID        `json:"created_by"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	SupersededAt  pgtype.Timestamptz `json:"superseded_at"`
+}
+
+func (q *Queries) ListRecentlySupersededFeatures(ctx context.Context, arg ListRecentlySupersededFeaturesParams) ([]ListRecentlySupersededFeaturesRow, error) {
+	rows, err := q.db.Query(ctx, listRecentlySupersededFeatures, arg.IncidentID, arg.SupersededAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecentlySupersededFeaturesRow{}
+	for rows.Next() {
+		var i ListRecentlySupersededFeaturesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Version,

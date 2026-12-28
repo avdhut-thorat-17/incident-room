@@ -91,6 +91,8 @@ func NewRouter(opts Options) http.Handler {
 					inc.Get("/features", opts.Mapping.ListFeatures)
 					inc.With(access.RequireAction(access.ActionEditZones)).Post("/features", opts.Mapping.CreateFeature)
 					inc.With(access.RequireAction(access.ActionEditZones)).Patch("/features/{featureId}", opts.Mapping.UpdateFeature)
+					inc.With(access.RequireAction(access.ActionEditZones)).Patch("/features/{featureId}/assign", opts.Mapping.AssignGroup)
+					inc.With(access.RequireAction(access.ActionEditZones)).Delete("/features/{featureId}", opts.Mapping.DeleteFeature)
 				}
 				if opts.Drone != nil {
 					inc.Get("/drones", opts.Drone.ListDrones)
