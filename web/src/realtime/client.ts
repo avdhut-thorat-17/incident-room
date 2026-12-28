@@ -53,6 +53,17 @@ export class RealtimeClient {
     useRealtimeStore.getState().setConnected(false);
   }
 
+  sendPosition(pos: {
+    lat: number;
+    lon: number;
+    accuracyM?: number;
+    headingDeg?: number;
+    fixAgeMs: number;
+    source: 'gps' | 'manual';
+  }): void {
+    this.send({ t: 'position', ...pos });
+  }
+
   private buildUrl(): string {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${window.location.host}/api/v1/incidents/${this.incidentId}/ws`;
