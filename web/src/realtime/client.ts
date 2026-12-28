@@ -64,6 +64,10 @@ export class RealtimeClient {
     this.send({ t: 'position', ...pos });
   }
 
+  sendNetProfile(mode: 'normal' | 'low'): void {
+    this.send({ t: 'netprofile', mode });
+  }
+
   private buildUrl(): string {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${window.location.host}/api/v1/incidents/${this.incidentId}/ws`;
