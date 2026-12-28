@@ -9,19 +9,30 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
 )
 
 // Options configures the HTTP API router.
 type Options struct {
-	Logger     *slog.Logger
-	ReadyCheck func(ctx context.Context) error
+	Logger         *slog.Logger
+	ReadyCheck     func(ctx context.Context) error
+	Access         *access.Handler
+	AllowedOrigins []string
+	JoinLimiter    *access.RateLimiter
 }
 
-// NewRouter constructs the chi router with baseline middleware and health endpoints.
+// NewRouter constructs the chi router with baseline middleware, health endpoints, and API routes.
 func NewRouter(opts Options) http.Handler {
 	logger := opts.Logger
 	if logger == nil {
 		logger = slog.Default()
+	}
+
+	originChecker := access.NewOriginChecker(opts.AllowedOrigins)
+	joinLimiter := opts.JoinLimiter
+	if joinLimiter == nil {
+		joinLimiter = access.NewRateLimiter(20, time.Minute)
 	}
 
 	r := chi.NewRouter()
@@ -44,6 +55,31 @@ func NewRouter(opts Options) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+
+	if opts.Access != nil {
+		r.Route("/api/v1", func(api chi.Router) {
+			api.Use(originChecker.Middleware)
+
+			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
+			api.With(joinLimiter.Middleware).Post("/join", opts.Access.Join)
+
+			api.Route("/incidents/{incidentId}", func(inc chi.Router) {
+				inc.Use(opts.Access.RequireSession)
+
+				inc.Get("/participants", opts.Access.ListParticipants)
+				inc.Post("/leave", opts.Access.Leave)
+
+				inc.Group(func(owner chi.Router) {
+					owner.Use(access.RequireAction(access.ActionManageInvites))
+					owner.Post("/invites", opts.Access.CreateInvite)
+					owner.Get("/invites", opts.Access.ListInvites)
+					owner.Delete("/invites/{inviteId}", opts.Access.RevokeInvite)
+					owner.Delete("/participants/{pid}", opts.Access.RemoveParticipant)
+					owner.Patch("/participants/{pid}/role", opts.Access.UpdateParticipantRole)
+				})
+			})
+		})
+	}
 
 	return r
 }

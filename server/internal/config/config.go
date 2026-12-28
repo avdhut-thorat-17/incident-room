@@ -14,6 +14,10 @@ type Config struct {
 	Addr            string
 	LogLevel        slog.Level
 	DatabaseURL     string
+	OperatorKey     string
+	PublicBaseURL   string
+	CookieSecure    bool
+	SessionTTL      time.Duration
 	ShutdownTimeout time.Duration
 	AllowedOrigins  []string
 }
@@ -33,6 +37,20 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("invalid SHUTDOWN_TIMEOUT_SECONDS: must be a positive integer")
 	}
 
+	sessionHours, err := strconv.Atoi(envOrDefault("SESSION_TTL_HOURS", "24"))
+	if err != nil || sessionHours <= 0 {
+		return Config{}, fmt.Errorf("invalid SESSION_TTL_HOURS: must be a positive integer")
+	}
+
+	cookieSecure := true
+	if raw := strings.TrimSpace(os.Getenv("COOKIE_SECURE")); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid COOKIE_SECURE: %w", err)
+		}
+		cookieSecure = parsed
+	}
+
 	var origins []string
 	if raw := strings.TrimSpace(os.Getenv("ALLOWED_ORIGINS")); raw != "" {
 		for _, part := range strings.Split(raw, ",") {
@@ -45,7 +63,11 @@ func Load() (Config, error) {
 	return Config{
 		Addr:            addr,
 		LogLevel:        level,
-		DatabaseURL:     os.Getenv("DATABASE_URL"),
+		DatabaseURL:     strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		OperatorKey:     strings.TrimSpace(os.Getenv("OPERATOR_KEY")),
+		PublicBaseURL:   strings.TrimRight(envOrDefault("PUBLIC_BASE_URL", "http://localhost:5173"), "/"),
+		CookieSecure:    cookieSecure,
+		SessionTTL:      time.Duration(sessionHours) * time.Hour,
 		ShutdownTimeout: time.Duration(shutdownSecs) * time.Second,
 		AllowedOrigins:  origins,
 	}, nil
