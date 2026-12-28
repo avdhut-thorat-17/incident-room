@@ -130,8 +130,50 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 			if h.hooks.OnVisibility != nil && frame.Hidden != nil {
 				h.hooks.OnVisibility(ctx, sess.IncidentID, sess.ParticipantID, *frame.Hidden)
 			}
+		case "position":
+			if h.hooks.OnPosition != nil {
+				if pos, ok := parsePosition(frame); ok {
+					h.hooks.OnPosition(ctx, sess.IncidentID, sess.ParticipantID, pos)
+				}
+			}
 		}
 	}
+}
+
+func parsePosition(frame ClientFrame) (PositionInput, bool) {
+	if frame.Lat == nil || frame.Lon == nil || frame.FixAgeMs == nil {
+		return PositionInput{}, false
+	}
+	lat, lon := *frame.Lat, *frame.Lon
+	if lat < -90 || lat > 90 || lon < -180 || lon > 180 {
+		return PositionInput{}, false
+	}
+	source := frame.Source
+	if source != "gps" && source != "manual" {
+		return PositionInput{}, false
+	}
+	age := *frame.FixAgeMs
+	if age < 0 {
+		age = 0
+	}
+	if age > 24*60*60*1000 {
+		age = 24 * 60 * 60 * 1000
+	}
+	out := PositionInput{
+		Lat:      lat,
+		Lon:      lon,
+		FixAgeMs: age,
+		Source:   source,
+	}
+	if frame.AccuracyM != nil && *frame.AccuracyM >= 0 {
+		v := float32(*frame.AccuracyM)
+		out.AccuracyM = &v
+	}
+	if frame.HeadingDeg != nil && *frame.HeadingDeg >= 0 && *frame.HeadingDeg <= 360 {
+		v := float32(*frame.HeadingDeg)
+		out.HeadingDeg = &v
+	}
+	return out, true
 }
 
 func (h *Hub) writeLoop(ctx context.Context, conn *websocket.Conn, sub *subscriber) error {

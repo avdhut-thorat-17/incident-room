@@ -200,6 +200,38 @@ func (h *Handler) Snapshot(w http.ResponseWriter, r *http.Request) {
 		participants = append(participants, entry)
 	}
 
+	now := time.Now().UTC()
+	posRows, err := q.LatestPositionsByIncident(ctx, incPG)
+	if err != nil {
+		h.logger.Error("snapshot positions failed", "incident_id", sess.IncidentID.String(), "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to load positions.")
+		return
+	}
+	positions := make([]map[string]any, 0, len(posRows))
+	for _, p := range posRows {
+		pid := uuid.UUID(p.ParticipantID.Bytes).String()
+		obs := p.ObservedAt.Time.UTC()
+		ageMs := now.Sub(obs).Milliseconds()
+		if ageMs < 0 {
+			ageMs = 0
+		}
+		entry := map[string]any{
+			"participantId": pid,
+			"lat":           p.Lat,
+			"lon":           p.Lon,
+			"source":        p.Source,
+			"observedAt":    obs,
+			"ageMs":         ageMs,
+		}
+		if p.AccuracyM.Valid {
+			entry["accuracyM"] = p.AccuracyM.Float32
+		}
+		if p.HeadingDeg.Valid {
+			entry["headingDeg"] = p.HeadingDeg.Float32
+		}
+		positions = append(positions, entry)
+	}
+
 	var ended *time.Time
 	if inc.EndedAt.Valid {
 		t := inc.EndedAt.Time.UTC()
@@ -208,7 +240,7 @@ func (h *Handler) Snapshot(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"seq":        inc.LastSeq,
-		"serverTime": time.Now().UTC().UnixMilli(),
+		"serverTime": now.UnixMilli(),
 		"incident": map[string]any{
 			"id":        uuid.UUID(inc.ID.Bytes).String(),
 			"title":     inc.Title,
@@ -219,5 +251,6 @@ func (h *Handler) Snapshot(w http.ResponseWriter, r *http.Request) {
 			"endedAt":   ended,
 		},
 		"participants": participants,
+		"positions":    positions,
 	})
 }

@@ -19,13 +19,14 @@ type EventReader func(ctx context.Context, incidentID uuid.UUID, afterSeq int64,
 // SnapshotLoader produces an optional snapshot payload for joining clients.
 type SnapshotLoader func(ctx context.Context, incidentID, participantID uuid.UUID) (int64, json.RawMessage, error)
 
-// Hooks allows other modules (presence, delivery cursors) to observe socket lifecycle
+// Hooks allows other modules (presence, delivery cursors, positions) to observe socket lifecycle
 // without realtime writing domain data directly (§3.2).
 type Hooks struct {
 	OnConnect    func(ctx context.Context, incidentID, participantID uuid.UUID)
 	OnDisconnect func(ctx context.Context, incidentID, participantID uuid.UUID, reason string)
 	OnCursor     func(ctx context.Context, incidentID, participantID uuid.UUID, seq int64)
 	OnVisibility func(ctx context.Context, incidentID, participantID uuid.UUID, hidden bool)
+	OnPosition   func(ctx context.Context, incidentID, participantID uuid.UUID, pos PositionInput)
 }
 
 // HubOptions configures a Hub.

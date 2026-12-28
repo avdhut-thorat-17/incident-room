@@ -12,6 +12,7 @@ import (
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 )
 
@@ -21,6 +22,7 @@ type Options struct {
 	ReadyCheck     func(ctx context.Context) error
 	Access         *access.Handler
 	Incident       *incident.Handler
+	Mapping        *mapping.Handler
 	Realtime       *realtime.Hub
 	AllowedOrigins []string
 	JoinLimiter    *access.RateLimiter
@@ -76,6 +78,11 @@ func NewRouter(opts Options) http.Handler {
 				if opts.Incident != nil {
 					inc.Get("/snapshot", opts.Incident.Snapshot)
 					inc.With(access.RequireAction(access.ActionUpdateStatus)).Post("/status", opts.Incident.UpdateStatus)
+				}
+				if opts.Mapping != nil {
+					inc.Get("/features", opts.Mapping.ListFeatures)
+					inc.With(access.RequireAction(access.ActionEditZones)).Post("/features", opts.Mapping.CreateFeature)
+					inc.With(access.RequireAction(access.ActionEditZones)).Patch("/features/{featureId}", opts.Mapping.UpdateFeature)
 				}
 				inc.Get("/participants", opts.Access.ListParticipants)
 				inc.Post("/leave", opts.Access.Leave)

@@ -28,6 +28,15 @@ export interface ServerFrame {
 export type ClientFrame =
   | { t: 'hello'; v: 1; lastSeq: number }
   | { t: 'ping'; t0: number }
+  | {
+      t: 'position';
+      lat: number;
+      lon: number;
+      accuracyM?: number;
+      headingDeg?: number;
+      fixAgeMs: number;
+      source: 'gps' | 'manual';
+    }
   | { t: 'cursor'; seq: number }
   | { t: 'seen'; eventIds: string[] }
   | { t: 'visibility'; hidden: boolean }

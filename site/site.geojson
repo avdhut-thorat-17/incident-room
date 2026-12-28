@@ -1,0 +1,81 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "id": "warehouse-a", "name": "Warehouse A", "kind": "building", "hazardNote": "Chemical storage" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.85620, 18.52040], [73.85710, 18.52040], [73.85710, 18.52100], [73.85620, 18.52100], [73.85620, 18.52040]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "building-c", "name": "Building C", "kind": "building", "hazardNote": "Solvent store behind east wall" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.85745, 18.52010], [73.85815, 18.52010], [73.85815, 18.52075], [73.85745, 18.52075], [73.85745, 18.52010]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "tank-1", "name": "Tank 1", "kind": "tank", "contents": "Diesel" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.85535, 18.52110], [73.85562, 18.52110], [73.85562, 18.52135], [73.85535, 18.52135], [73.85535, 18.52110]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "tank-2", "name": "Tank 2", "kind": "tank", "contents": "Methanol" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.85575, 18.52110], [73.85602, 18.52110], [73.85602, 18.52135], [73.85575, 18.52135], [73.85575, 18.52110]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "tank-3", "name": "Tank 3", "kind": "tank", "contents": "LPG" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.85615, 18.52110], [73.85642, 18.52110], [73.85642, 18.52135], [73.85615, 18.52135], [73.85615, 18.52110]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "tank-4", "name": "Tank 4", "kind": "tank", "contents": "Water Reserve" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.85655, 18.52110], [73.85682, 18.52110], [73.85682, 18.52135], [73.85655, 18.52135], [73.85655, 18.52110]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "north-access-road", "name": "North Access Road", "kind": "road" },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [[73.85480, 18.52155], [73.85860, 18.52155]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "main-gate", "name": "Main Gate", "kind": "gate" },
+      "geometry": { "type": "Point", "coordinates": [73.85510, 18.51975] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "north-gate", "name": "North Gate", "kind": "gate" },
+      "geometry": { "type": "Point", "coordinates": [73.85500, 18.52155] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "hydrant-1", "name": "Hydrant H1", "kind": "hydrant" },
+      "geometry": { "type": "Point", "coordinates": [73.85595, 18.52025] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "hydrant-2", "name": "Hydrant H2", "kind": "hydrant" },
+      "geometry": { "type": "Point", "coordinates": [73.85730, 18.52120] }
+    }
+  ]
+}
