@@ -43,3 +43,36 @@ UPDATE invites
 SET revoked_at = $3
 WHERE id = $1 AND incident_id = $2 AND revoked_at IS NULL
 RETURNING id, incident_id, role, expires_at, max_uses, uses, revoked_at;
+
+-- name: GetInviteForJoin :one
+SELECT
+  inv.id,
+  inv.incident_id,
+  inv.role,
+  inv.expires_at,
+  inv.max_uses,
+  inv.uses,
+  inv.revoked_at,
+  inc.title AS incident_title,
+  inc.kind AS incident_kind,
+  inc.site_id AS incident_site_id,
+  inc.status AS incident_status,
+  inc.started_at AS incident_started_at,
+  inc.ended_at AS incident_ended_at
+FROM invites inv
+JOIN incidents inc ON inc.id = inv.incident_id
+WHERE inv.token_hash = $1;
+
+-- name: ConsumeInviteUse :one
+UPDATE invites
+SET uses = uses + 1
+WHERE id = $1
+  AND revoked_at IS NULL
+  AND expires_at > $2
+  AND (max_uses IS NULL OR uses < max_uses)
+RETURNING id, uses;
+
+-- name: CountParticipantsByOrgPrefix :one
+SELECT count(*)::int
+FROM participants
+WHERE incident_id = $1 AND callsign LIKE $2;

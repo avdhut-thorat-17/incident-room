@@ -15,9 +15,11 @@ import (
 
 // Options configures the HTTP API router.
 type Options struct {
-	Logger     *slog.Logger
-	ReadyCheck func(ctx context.Context) error
-	Access     *access.Handler
+	Logger         *slog.Logger
+	ReadyCheck     func(ctx context.Context) error
+	Access         *access.Handler
+	AllowedOrigins []string
+	JoinLimiter    *access.RateLimiter
 }
 
 // NewRouter constructs the chi router with baseline middleware, health endpoints, and API routes.
@@ -25,6 +27,12 @@ func NewRouter(opts Options) http.Handler {
 	logger := opts.Logger
 	if logger == nil {
 		logger = slog.Default()
+	}
+
+	originChecker := access.NewOriginChecker(opts.AllowedOrigins)
+	joinLimiter := opts.JoinLimiter
+	if joinLimiter == nil {
+		joinLimiter = access.NewRateLimiter(20, time.Minute)
 	}
 
 	r := chi.NewRouter()
@@ -50,7 +58,10 @@ func NewRouter(opts Options) http.Handler {
 
 	if opts.Access != nil {
 		r.Route("/api/v1", func(api chi.Router) {
+			api.Use(originChecker.Middleware)
+
 			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
+			api.With(joinLimiter.Middleware).Post("/join", opts.Access.Join)
 
 			api.Route("/incidents/{incidentId}", func(inc chi.Router) {
 				inc.Use(opts.Access.RequireSession)

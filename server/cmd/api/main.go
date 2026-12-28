@@ -61,9 +61,10 @@ func main() {
 	}
 
 	router := httpapi.NewRouter(httpapi.Options{
-		Logger:     logger,
-		ReadyCheck: readyCheck,
-		Access:     accessH,
+		Logger:         logger,
+		ReadyCheck:     readyCheck,
+		Access:         accessH,
+		AllowedOrigins: cfg.AllowedOrigins,
 	})
 
 	srv := &http.Server{

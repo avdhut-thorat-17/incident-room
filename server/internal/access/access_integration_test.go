@@ -315,3 +315,94 @@ func TestInvitesLifecycle(t *testing.T) {
 		t.Fatalf("double revoke status = %d, want 404", rec.Code)
 	}
 }
+
+func TestJoinAndRejoin(t *testing.T) {
+	env := setupTestEnv(t)
+	incA, ownerA := createIncidentAsOperator(t, env, "Warehouse Fire")
+
+	// Create single-use responder invite.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/incidents/"+incA.String()+"/invites", bytes.NewBufferString(`{"role":"responder","maxUses":1}`))
+	req.AddCookie(ownerA)
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create invite status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var invResp struct {
+		Invite struct {
+			ID string `json:"id"`
+		} `json:"invite"`
+		Link string `json:"link"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &invResp); err != nil {
+		t.Fatalf("decode invite: %v", err)
+	}
+	token := strings.TrimPrefix(invResp.Link, "https://room.example/j#")
+
+	// First join -> 201, callsign F1, sets session cookie.
+	joinBody, _ := json.Marshal(map[string]string{"token": token, "name": "Priya", "org": "Fire"})
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/join", bytes.NewReader(joinBody))
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("first join status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var first struct {
+		Participant struct {
+			ID       string `json:"id"`
+			Callsign string `json:"callsign"`
+			Role     string `json:"role"`
+		} `json:"participant"`
+		Rejoined bool `json:"rejoined"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &first); err != nil {
+		t.Fatalf("decode join: %v", err)
+	}
+	if first.Rejoined || first.Participant.Callsign != "F1" || first.Participant.Role != "responder" {
+		t.Fatalf("unexpected first join: %+v", first)
+	}
+	priyaCookie := rec.Result().Cookies()[0]
+
+	// Rejoin with valid cookie restores same participant & callsign even though maxUses=1 is exhausted!
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/join", bytes.NewReader(joinBody))
+	req.AddCookie(priyaCookie)
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rejoin status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var second struct {
+		Participant struct {
+			ID       string `json:"id"`
+			Callsign string `json:"callsign"`
+		} `json:"participant"`
+		Rejoined bool `json:"rejoined"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &second); err != nil {
+		t.Fatalf("decode rejoin: %v", err)
+	}
+	if !second.Rejoined || second.Participant.ID != first.Participant.ID || second.Participant.Callsign != "F1" {
+		t.Fatalf("unexpected rejoin: %+v", second)
+	}
+
+	// Second distinct person without cookie fails because maxUses=1 is exhausted.
+	otherBody, _ := json.Marshal(map[string]string{"token": token, "name": "Other", "org": "Fire"})
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/join", bytes.NewReader(otherBody))
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("exhausted invite status = %d, want 401", rec.Code)
+	}
+
+	// Revoked invite fails even before checking uses.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/incidents/"+incA.String()+"/invites/"+invResp.Invite.ID, nil)
+	req.AddCookie(ownerA)
+	env.router.ServeHTTP(rec, req)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/join", bytes.NewReader(joinBody))
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked invite join status = %d, want 401", rec.Code)
+	}
+}
