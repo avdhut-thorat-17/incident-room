@@ -11,6 +11,7 @@ vendor/
 dist/
 bin/
 coverage/
+testing/reports/
 *.out
 
 # Large / generated media and map data

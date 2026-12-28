@@ -1,0 +1,11 @@
+freshness_s:
+  telemetry: { live: 3, stale: 10 }
+  person:    { live: 15, stale: 45 }
+  video:     { live: 1.5, stale: 5 }
+  viewer:    { live: 5, disconnected: 10 }
+grace_s: 2
+delivery_s: 3
+map_tolerance_m: 30
+confirm_samples: 3
+sample_interval_ms: 500
+video_fps_delayed_below: 10
