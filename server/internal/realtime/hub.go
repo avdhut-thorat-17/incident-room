@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/obs"
 )
 
 // EventReader loads durable events after a given sequence number.
@@ -251,6 +252,7 @@ func (s *subscriber) enqueueDurable(frame ServerFrame) bool {
 		return true
 	default:
 		// Never silently drop a durable event: close with 4008 so the client resumes (§6.3).
+		obs.Default.SlowConsumerDisconnects.Add(1)
 		s.requestClose(CloseSlowConsumer, "durable queue overflow", "")
 		return false
 	}

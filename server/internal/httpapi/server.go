@@ -16,6 +16,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/media"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/obs"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/review"
 )
@@ -80,6 +81,8 @@ func NewRouter(opts Options) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+
+	r.Handle("/metrics", obs.Default)
 
 	if opts.Access != nil {
 		r.Route("/api/v1", func(api chi.Router) {
