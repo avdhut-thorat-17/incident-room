@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 )
 
 // Options configures the HTTP API router.
@@ -18,6 +19,7 @@ type Options struct {
 	Logger         *slog.Logger
 	ReadyCheck     func(ctx context.Context) error
 	Access         *access.Handler
+	Realtime       *realtime.Hub
 	AllowedOrigins []string
 	JoinLimiter    *access.RateLimiter
 }
@@ -66,6 +68,9 @@ func NewRouter(opts Options) http.Handler {
 			api.Route("/incidents/{incidentId}", func(inc chi.Router) {
 				inc.Use(opts.Access.RequireSession)
 
+				if opts.Realtime != nil {
+					inc.Get("/ws", opts.Realtime.ServeWS)
+				}
 				inc.Get("/participants", opts.Access.ListParticipants)
 				inc.Post("/leave", opts.Access.Leave)
 

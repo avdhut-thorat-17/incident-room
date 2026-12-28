@@ -10,11 +10,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/httpapi"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 )
 
 func main() {
@@ -36,6 +40,7 @@ func main() {
 		pool       *pgxpool.Pool
 		readyCheck func(context.Context) error
 		accessH    *access.Handler
+		hub        *realtime.Hub
 	)
 	if cfg.DatabaseURL != "" {
 		pool, err = pgxpool.New(ctx, cfg.DatabaseURL)
@@ -48,6 +53,15 @@ func main() {
 		readyCheck = func(checkCtx context.Context) error {
 			return pool.Ping(checkCtx)
 		}
+		queries := db.New(pool)
+		hub = realtime.NewHub(realtime.HubOptions{
+			Logger: logger,
+			ReadEvents: func(readCtx context.Context, incidentID uuid.UUID, afterSeq int64, limit int32) ([]eventlog.Event, error) {
+				return eventlog.ListAfterSeq(readCtx, queries, incidentID, afterSeq, limit)
+			},
+		})
+		defer hub.Close()
+
 		accessH = access.NewHandler(access.Options{
 			Pool:          pool,
 			Logger:        logger,
@@ -64,6 +78,7 @@ func main() {
 		Logger:         logger,
 		ReadyCheck:     readyCheck,
 		Access:         accessH,
+		Realtime:       hub,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})
 
