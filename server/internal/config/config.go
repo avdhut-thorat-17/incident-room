@@ -17,9 +17,14 @@ type Config struct {
 	OperatorKey     string
 	PublicBaseURL   string
 	IngestWSURL     string
-	SimURL          string
-	SimSharedSecret string
-	CookieSecure    bool
+	SimURL           string
+	SimSecret        string
+	LiveKitURL       string
+	LiveKitPublicURL string
+	LiveKitAPIKey    string
+	LiveKitAPISecret string
+	MediaDir         string
+	CookieSecure     bool
 	SessionTTL      time.Duration
 	ShutdownTimeout time.Duration
 	AllowedOrigins  []string
@@ -70,9 +75,14 @@ func Load() (Config, error) {
 		OperatorKey:     strings.TrimSpace(os.Getenv("OPERATOR_KEY")),
 		PublicBaseURL:   strings.TrimRight(envOrDefault("PUBLIC_BASE_URL", "http://localhost:5173"), "/"),
 		IngestWSURL:     strings.TrimRight(envOrDefault("INGEST_WS_URL", "ws://localhost:8080/api/v1/ingest"), "/"),
-		SimURL:          strings.TrimRight(strings.TrimSpace(os.Getenv("SIM_URL")), "/"),
-		SimSharedSecret: strings.TrimSpace(os.Getenv("SIM_SHARED_SECRET")),
-		CookieSecure:    cookieSecure,
+		SimURL:           strings.TrimRight(strings.TrimSpace(os.Getenv("SIM_URL")), "/"),
+		SimSecret:        strings.TrimSpace(os.Getenv("SIM_SHARED_SECRET")),
+		LiveKitURL:       strings.TrimRight(strings.TrimSpace(os.Getenv("LIVEKIT_URL")), "/"),
+		LiveKitPublicURL: strings.TrimRight(envOrDefault("LIVEKIT_PUBLIC_URL", os.Getenv("LIVEKIT_URL")), "/"),
+		LiveKitAPIKey:    strings.TrimSpace(os.Getenv("LIVEKIT_API_KEY")),
+		LiveKitAPISecret: strings.TrimSpace(os.Getenv("LIVEKIT_API_SECRET")),
+		MediaDir:         envOrDefault("MEDIA_DIR", "./data/media"),
+		CookieSecure:     cookieSecure,
 		SessionTTL:      time.Duration(sessionHours) * time.Hour,
 		ShutdownTimeout: time.Duration(shutdownSecs) * time.Second,
 		AllowedOrigins:  origins,

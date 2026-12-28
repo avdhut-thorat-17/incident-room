@@ -24,6 +24,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/httpapi"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/media"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 )
 
@@ -49,6 +50,8 @@ func main() {
 		incidentH  *incident.Handler
 		mappingH   *mapping.Handler
 		droneH     *drone.Handler
+		mediaLK    *media.LiveKit
+		mediaStore *media.StoreHandler
 		hub        *realtime.Hub
 	)
 	if cfg.DatabaseURL != "" {
@@ -206,7 +209,7 @@ func main() {
 			Pool:        pool,
 			Logger:      logger,
 			SimBaseURL:  cfg.SimURL,
-			SimSecret:   cfg.SimSharedSecret,
+			SimSecret:   cfg.SimSecret,
 			IngestWSURL: cfg.IngestWSURL,
 			OnEvent:     hub.Notify,
 			OnTelemetry: func(incidentID, droneID uuid.UUID, ageMs int64, data json.RawMessage) {
@@ -217,6 +220,24 @@ func main() {
 					Data:  data,
 				})
 			},
+		})
+		mediaLK = media.NewLiveKit(media.LiveKitOptions{
+			URL:       cfg.LiveKitURL,
+			PublicURL: cfg.LiveKitPublicURL,
+			APIKey:    cfg.LiveKitAPIKey,
+			APISecret: cfg.LiveKitAPISecret,
+			Logger:    logger,
+		})
+		blobStore, blobErr := media.NewLocalBlobStore(cfg.MediaDir)
+		if blobErr != nil {
+			logger.Error("failed to initialize media blob store", "err", blobErr)
+			os.Exit(1)
+		}
+		mediaStore = media.NewStoreHandler(media.StoreHandlerOptions{
+			Pool:    pool,
+			Blobs:   blobStore,
+			Logger:  logger,
+			OnEvent: hub.Notify,
 		})
 	} else {
 		logger.Warn("DATABASE_URL not set; API routes disabled")
@@ -229,6 +250,8 @@ func main() {
 		Incident:       incidentH,
 		Mapping:        mappingH,
 		Drone:          droneH,
+		Media:          mediaLK,
+		MediaStore:     mediaStore,
 		Realtime:       hub,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})

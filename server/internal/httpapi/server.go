@@ -14,6 +14,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/drone"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/media"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 )
 
@@ -25,6 +26,8 @@ type Options struct {
 	Incident       *incident.Handler
 	Mapping        *mapping.Handler
 	Drone          *drone.Handler
+	Media          *media.LiveKit
+	MediaStore     *media.StoreHandler
 	Realtime       *realtime.Hub
 	AllowedOrigins []string
 	JoinLimiter    *access.RateLimiter
@@ -93,6 +96,13 @@ func NewRouter(opts Options) http.Handler {
 					inc.Get("/drones", opts.Drone.ListDrones)
 					inc.With(access.RequireAction(access.ActionManageDrones)).Post("/drones", opts.Drone.AttachDrone)
 					inc.With(access.RequireAction(access.ActionManageDrones)).Delete("/drones/{droneId}", opts.Drone.DetachDrone)
+				}
+				if opts.Media != nil {
+					inc.Post("/media-token", opts.Media.ServeMediaToken)
+				}
+				if opts.MediaStore != nil {
+					inc.Post("/media", opts.MediaStore.Upload)
+					inc.Get("/media/{mid}", opts.MediaStore.Download)
 				}
 				inc.Get("/participants", opts.Access.ListParticipants)
 				inc.Post("/leave", opts.Access.Leave)
