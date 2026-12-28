@@ -1,0 +1,32 @@
+# Secrets & local config
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+vendor/
+
+# Build outputs
+dist/
+bin/
+coverage/
+*.out
+
+# Large / generated media and map data
+*.pmtiles
+*.h264
+*.mp4
+sim/media/*
+!sim/media/.gitkeep
+site/tiles/*
+!site/tiles/.gitkeep
+
+# Local runtime data
+data/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
