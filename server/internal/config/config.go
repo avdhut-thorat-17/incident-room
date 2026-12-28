@@ -23,6 +23,7 @@ type Config struct {
 	LiveKitPublicURL string
 	LiveKitAPIKey    string
 	LiveKitAPISecret string
+	MediaDir         string
 	CookieSecure     bool
 	SessionTTL      time.Duration
 	ShutdownTimeout time.Duration
@@ -80,6 +81,7 @@ func Load() (Config, error) {
 		LiveKitPublicURL: strings.TrimRight(envOrDefault("LIVEKIT_PUBLIC_URL", os.Getenv("LIVEKIT_URL")), "/"),
 		LiveKitAPIKey:    strings.TrimSpace(os.Getenv("LIVEKIT_API_KEY")),
 		LiveKitAPISecret: strings.TrimSpace(os.Getenv("LIVEKIT_API_SECRET")),
+		MediaDir:         envOrDefault("MEDIA_DIR", "./data/media"),
 		CookieSecure:     cookieSecure,
 		SessionTTL:      time.Duration(sessionHours) * time.Hour,
 		ShutdownTimeout: time.Duration(shutdownSecs) * time.Second,

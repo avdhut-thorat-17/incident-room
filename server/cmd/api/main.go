@@ -51,6 +51,7 @@ func main() {
 		mappingH   *mapping.Handler
 		droneH     *drone.Handler
 		mediaLK    *media.LiveKit
+		mediaStore *media.StoreHandler
 		hub        *realtime.Hub
 	)
 	if cfg.DatabaseURL != "" {
@@ -227,6 +228,17 @@ func main() {
 			APISecret: cfg.LiveKitAPISecret,
 			Logger:    logger,
 		})
+		blobStore, blobErr := media.NewLocalBlobStore(cfg.MediaDir)
+		if blobErr != nil {
+			logger.Error("failed to initialize media blob store", "err", blobErr)
+			os.Exit(1)
+		}
+		mediaStore = media.NewStoreHandler(media.StoreHandlerOptions{
+			Pool:    pool,
+			Blobs:   blobStore,
+			Logger:  logger,
+			OnEvent: hub.Notify,
+		})
 	} else {
 		logger.Warn("DATABASE_URL not set; API routes disabled")
 	}
@@ -239,6 +251,7 @@ func main() {
 		Mapping:        mappingH,
 		Drone:          droneH,
 		Media:          mediaLK,
+		MediaStore:     mediaStore,
 		Realtime:       hub,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})
