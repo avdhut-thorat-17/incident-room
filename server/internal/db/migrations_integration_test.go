@@ -20,7 +20,7 @@ func TestMigrationsAndImmutability(t *testing.T) {
 	ctx := context.Background()
 
 	pgContainer, err := tcpostgres.Run(ctx,
-		"postgis/postgis:17-3.5",
+		"imresamu/postgis:17-3.5",
 		tcpostgres.WithDatabase("incident_room"),
 		tcpostgres.WithUsername("incident_owner"),
 		tcpostgres.WithPassword("owner_test_pw"),
