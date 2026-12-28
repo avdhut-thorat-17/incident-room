@@ -1,15 +1,17 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { JoinScreen, type JoinedSession } from '../features/access/JoinScreen';
+import { DroneCard, type DroneTelemetrySnapshot, type FieldDescriptor } from '../features/drones/DroneCard';
 import { IncidentHeader } from '../features/incident/IncidentHeader';
 import { LocationControls } from '../features/location/LocationControls';
 import { usePositionSharing, type PositionUpdate } from '../features/location/usePositionSharing';
 import { PresenceList, type PresenceMember } from '../features/presence/PresenceList';
-import { FieldActionBar } from '../ui/FieldActionBar';
+import { WhepDroneVideo } from '../features/video/WhepDroneVideo';
 import { ViewerLinkBanner } from '../freshness/ViewerLinkBanner';
 import { effective, evaluate } from '../freshness/freshness';
-import type { ParticipantMarkerData } from '../map/IncidentMap';
+import type { DroneMarkerData, ParticipantMarkerData } from '../map/IncidentMap';
 import { RealtimeClient } from '../realtime/client';
 import { useRealtimeStore } from '../realtime/store';
+import { FieldActionBar } from '../ui/FieldActionBar';
 
 // Lazy-load MapLibre so the join screen stays well under 100 KB gzip (§8).
 const IncidentMap = lazy(() => import('../map/IncidentMap'));
@@ -33,6 +35,19 @@ interface SnapshotPosition {
   ageMs: number;
 }
 
+interface DroneDTO {
+  id: string;
+  externalId: string;
+  name: string;
+  descriptors?: FieldDescriptor[];
+  detachedAt?: string;
+}
+
+interface DroneEphemeralPayload {
+  core?: DroneTelemetrySnapshot['core'];
+  fields?: Record<string, unknown>;
+}
+
 function ActiveRoom({ session }: { session: JoinedSession }) {
   const connected = useRealtimeStore((s) => s.connected);
   const lastServerFrameAt = useRealtimeStore((s) => s.lastServerFrameAt);
@@ -51,7 +66,10 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
       online: true,
     },
   ]);
+  const [drones, setDrones] = useState<DroneDTO[]>([]);
+  const [selectedDroneId, setSelectedDroneId] = useState<string | null>(null);
   const [seedPositions, setSeedPositions] = useState<Record<string, { data: SnapshotPosition; at: number }>>({});
+  const [msgDraft, setMsgDraft] = useState('');
   const [now, setNow] = useState(() => Date.now());
 
   const handlePosition = useCallback((pos: PositionUpdate) => {
@@ -59,6 +77,20 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
   }, []);
 
   const location = usePositionSharing({ onPosition: handlePosition });
+
+  const refreshDrones = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/v1/incidents/${session.incident.id}/drones`, { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { drones?: DroneDTO[] };
+      if (!Array.isArray(data.drones)) return;
+      const active = data.drones.filter((d) => !d.detachedAt);
+      setDrones(active);
+      setSelectedDroneId((prev) => (prev && active.some((d) => d.id === prev) ? prev : (active[0]?.id ?? null)));
+    } catch {
+      // Ignore transient errors.
+    }
+  }, [session.incident.id]);
 
   useEffect(() => {
     const client = new RealtimeClient({ incidentId: session.incident.id });
@@ -91,6 +123,18 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
       )
       .catch(() => {
         // Offline / retry handled by realtime client.
+      });
+
+    void fetch(`/api/v1/incidents/${session.incident.id}/drones`, { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { drones?: DroneDTO[] } | null) => {
+        if (cancelled || !data || !Array.isArray(data.drones)) return;
+        const active = data.drones.filter((d) => !d.detachedAt);
+        setDrones(active);
+        setSelectedDroneId((prev) => (prev && active.some((d) => d.id === prev) ? prev : (active[0]?.id ?? null)));
+      })
+      .catch(() => {
+        // Ignore transient errors.
       });
 
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -182,6 +226,55 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
     });
   }
 
+  const droneMarkers: DroneMarkerData[] = [];
+  const droneViews = drones.map((d) => {
+    const eph = ephemeral[`drone:${d.id}`];
+    const data = (eph?.data ?? {}) as DroneEphemeralPayload;
+    const ageMs = eph ? eph.ageMs + Math.max(0, now - eph.receivedAt) : null;
+    const rawFresh = evaluate('telemetry', ageMs, !connected);
+    const fresh = effective(rawFresh, viewerLink);
+    const pos = data.core?.position;
+    if (pos && typeof pos.lat === 'number' && typeof pos.lon === 'number') {
+      droneMarkers.push({
+        id: d.id,
+        name: d.name,
+        lat: pos.lat,
+        lon: pos.lon,
+        headingDeg: data.core?.attitude?.headingDeg,
+        fresh,
+        ageMs,
+      });
+    }
+    const videoUrl =
+      typeof data.fields?.video_url === 'string' && data.fields.video_enabled !== false
+        ? data.fields.video_url
+        : null;
+    return { dto: d, data, ageMs, fresh, videoUrl };
+  });
+
+  const activeDrone = droneViews.find((d) => d.dto.id === selectedDroneId) ?? droneViews[0] ?? null;
+
+  const messageEvents = events.filter((e) => e.type === 'message.sent' || e.type === 'alert.raised');
+
+  const sendMessage = async () => {
+    const text = msgDraft.trim();
+    if (!text) return;
+    setMsgDraft('');
+    try {
+      await fetch(`/api/v1/incidents/${session.incident.id}/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': crypto.randomUUID(),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ text, priority: 'normal' }),
+      });
+    } catch {
+      // Offline outbox handles retries.
+    }
+  };
+
   return (
     <div className="flex min-h-dvh flex-col bg-neutral-950 text-neutral-100">
       <a
@@ -196,7 +289,67 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
         startedAt={session.incident.startedAt}
       />
       <ViewerLinkBanner />
-      <main id="main-content" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 p-4 lg:flex-row">
+      <main id="main-content" className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 p-4 lg:flex-row">
+        <aside aria-label="Participants" className="w-full space-y-4 lg:w-72">
+          <div>
+            <h2 className="mb-2 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
+              Participants ({enrichedMembers.length})
+            </h2>
+            <PresenceList members={enrichedMembers} viewerLink={viewerLink} />
+          </div>
+
+          <section aria-label="Messages section" className="space-y-2">
+            <h2 className="text-xs font-semibold tracking-wider text-neutral-400 uppercase">Messages</h2>
+            <div
+              role="log"
+              aria-label="Messages"
+              className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-neutral-800 bg-neutral-900/70 p-2.5 text-xs"
+            >
+              {messageEvents.length === 0 ? (
+                <p className="text-neutral-400">No messages yet.</p>
+              ) : (
+                messageEvents.map((ev) => {
+                  let text = ev.body;
+                  let callsign = '';
+                  try {
+                    const parsed = JSON.parse(ev.body) as { text?: string; sender?: { callsign?: string } };
+                    text = parsed.text ?? ev.body;
+                    callsign = parsed.sender?.callsign ?? '';
+                  } catch {
+                    // keep raw string
+                  }
+                  return (
+                    <div key={ev.id} className="rounded bg-neutral-950/60 px-2 py-1.5">
+                      {callsign && <span className="mr-1.5 font-mono font-semibold text-amber-400">{callsign}</span>}
+                      <span className="text-neutral-100">{text}</span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                aria-label="Message text"
+                value={msgDraft}
+                onChange={(e) => setMsgDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void sendMessage();
+                }}
+                placeholder="Send message…"
+                className="min-h-10 flex-1 rounded-lg border border-neutral-700 bg-neutral-900 px-3 text-xs text-white"
+              />
+              <button
+                type="button"
+                onClick={() => void sendMessage()}
+                className="min-h-10 rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-500"
+              >
+                Send
+              </button>
+            </div>
+          </section>
+        </aside>
+
         <div className="flex h-[55dvh] min-h-80 flex-1 flex-col gap-3 lg:h-auto">
           <Suspense
             fallback={
@@ -207,6 +360,7 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
           >
             <IncidentMap
               participants={markers}
+              drones={droneMarkers}
               onSelectPoint={location.pinMode ? location.sendManualPin : undefined}
             />
           </Suspense>
@@ -220,11 +374,64 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
             onTogglePin={() => location.setPinMode((v) => !v)}
           />
         </div>
-        <aside aria-label="Participants" className="w-full lg:w-80">
-          <h2 className="mb-2 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
-            Participants ({enrichedMembers.length})
-          </h2>
-          <PresenceList members={enrichedMembers} viewerLink={viewerLink} />
+
+        <aside aria-label="Drones and video" className="w-full space-y-3 lg:w-80">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold tracking-wider text-neutral-400 uppercase">
+              Drones ({droneViews.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() => void refreshDrones()}
+              className="rounded border border-neutral-700 px-2 py-0.5 text-[11px] text-neutral-300 hover:bg-neutral-800"
+            >
+              Refresh
+            </button>
+          </div>
+
+          {droneViews.length > 0 && (
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Select drone">
+              {droneViews.map((d) => (
+                <button
+                  key={d.dto.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeDrone?.dto.id === d.dto.id}
+                  onClick={() => setSelectedDroneId(d.dto.id)}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                    activeDrone?.dto.id === d.dto.id
+                      ? 'border-sky-400 bg-sky-950 text-sky-200'
+                      : 'border-neutral-700 bg-neutral-900 text-neutral-300'
+                  }`}
+                >
+                  {d.dto.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeDrone ? (
+            <>
+              <WhepDroneVideo
+                url={activeDrone.videoUrl}
+                label={activeDrone.dto.name}
+                viewerLink={viewerLink}
+              />
+              <DroneCard
+                name={activeDrone.dto.name}
+                externalId={activeDrone.dto.externalId}
+                descriptors={activeDrone.dto.descriptors ?? []}
+                telemetry={activeDrone.data}
+                overallAgeMs={activeDrone.ageMs}
+                linkLost={!connected}
+                viewerLink={viewerLink}
+              />
+            </>
+          ) : (
+            <p className="rounded-xl border border-neutral-800 bg-neutral-900/70 p-3 text-xs text-neutral-400">
+              No drones attached yet. Attach drones from the bridge via POST /api/v1/incidents/{'{id}'}/drones.
+            </p>
+          )}
         </aside>
       </main>
       <FieldActionBar
@@ -232,10 +439,10 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
           location.setPinMode(true);
         }}
         onMessage={() => {
-          document.getElementById('main-content')?.scrollIntoView({ behavior: 'smooth' });
+          document.querySelector<HTMLInputElement>('input[aria-label="Message text"]')?.focus();
         }}
         onDroneView={() => {
-          document.getElementById('main-content')?.scrollIntoView({ behavior: 'smooth' });
+          document.querySelector<HTMLElement>('aside[aria-label="Drones and video"]')?.scrollIntoView({ behavior: 'smooth' });
         }}
         onNeedHelp={() => {
           void fetch(`/api/v1/incidents/${session.incident.id}/messages`, {

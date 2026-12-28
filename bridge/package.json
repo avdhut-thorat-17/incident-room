@@ -1,0 +1,14 @@
+{
+  "name": "incident-room-bridge",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test freshness.test.mjs"
+  },
+  "dependencies": {
+    "socket.io-client": "4.8.4",
+    "ws": "8.23.2"
+  }
+}

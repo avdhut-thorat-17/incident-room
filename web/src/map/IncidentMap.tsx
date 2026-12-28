@@ -17,7 +17,22 @@ import { accuracyCirclePolygon } from './geo';
 
 const siteGeoJson = JSON.parse(siteGeoJsonRaw) as GeoJSONSourceSpecification['data'];
 
-export const SITE_CENTER: [number, number] = [73.8567, 18.52075];
+export const SITE_CENTER: [number, number] = [73.6944, 18.5613];
+
+function freshWord(f: Fresh): string {
+  switch (f) {
+    case 'live':
+      return 'Live';
+    case 'delayed':
+      return 'Delayed';
+    case 'stale':
+      return 'Stale';
+    case 'disconnected':
+      return 'Disconnected';
+    case 'unavailable':
+      return 'Unavailable';
+  }
+}
 
 let pmtilesRegistered = false;
 
@@ -98,8 +113,19 @@ export interface ParticipantMarkerData {
   hidden?: boolean;
 }
 
+export interface DroneMarkerData {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  headingDeg?: number;
+  fresh: Fresh;
+  ageMs: number | null;
+}
+
 export interface IncidentMapProps {
   participants?: ParticipantMarkerData[];
+  drones?: DroneMarkerData[];
   incidentArea?: GeoJSONSourceSpecification['data'] | null;
   onSelectPoint?: (lngLat: { lon: number; lat: number }) => void;
   highlightedSiteId?: string | null;
@@ -109,6 +135,7 @@ function buildMarkerElement(p: ParticipantMarkerData): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'flex flex-col items-center select-none';
   wrap.setAttribute('data-fresh', p.fresh);
+  wrap.setAttribute('aria-label', `person ${p.displayName}, ${freshWord(p.fresh)}`);
 
   const badge = document.createElement('div');
   const staleOrLost = p.fresh === 'stale' || p.fresh === 'disconnected';
@@ -143,8 +170,35 @@ function buildMarkerElement(p: ParticipantMarkerData): HTMLDivElement {
   return wrap;
 }
 
+function buildDroneMarkerElement(d: DroneMarkerData): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'flex flex-col items-center select-none';
+  wrap.setAttribute('data-fresh', d.fresh);
+  wrap.setAttribute('aria-label', `drone ${d.name}, ${freshWord(d.fresh)}`);
+
+  const staleOrLost = d.fresh === 'stale' || d.fresh === 'disconnected';
+  const badge = document.createElement('div');
+  badge.className = staleOrLost
+    ? 'flex h-8 w-8 items-center justify-center rounded-md border-2 border-dashed border-neutral-400 bg-neutral-950/80 font-mono text-[10px] font-bold text-neutral-300'
+    : d.fresh === 'delayed'
+      ? 'flex h-8 w-8 items-center justify-center rounded-md border-2 border-amber-400 bg-amber-950 font-mono text-[10px] font-bold text-amber-200'
+      : 'flex h-8 w-8 items-center justify-center rounded-md border-2 border-sky-400 bg-sky-950 font-mono text-[10px] font-bold text-sky-100';
+  badge.textContent = 'DRN';
+  if (typeof d.headingDeg === 'number' && !staleOrLost) {
+    badge.style.transform = `rotate(${d.headingDeg}deg)`;
+  }
+  wrap.appendChild(badge);
+
+  const label = document.createElement('div');
+  label.className = 'mt-0.5 whitespace-nowrap rounded bg-neutral-950/90 px-1 text-[10px] text-sky-100';
+  label.textContent = d.ageMs !== null ? `${d.name} · ${formatAge(d.ageMs)}` : d.name;
+  wrap.appendChild(label);
+  return wrap;
+}
+
 export function IncidentMap({
   participants = [],
+  drones = [],
   incidentArea = null,
   onSelectPoint,
   highlightedSiteId,
@@ -152,6 +206,7 @@ export function IncidentMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Record<string, Marker>>({});
+  const droneMarkersRef = useRef<Record<string, Marker>>({});
   const onSelectRef = useRef(onSelectPoint);
   const [selected, setSelected] = useState<SiteSelection | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
@@ -174,6 +229,8 @@ export function IncidentMap({
       attributionControl: { compact: true },
     });
     mapRef.current = map;
+    // Exposed strictly for testing oracle map unproject (§2.5, §4.2).
+    (window as unknown as { __map?: MapLibreMap }).__map = map;
 
     map.addControl(new NavigationControl({ showCompass: true }), 'top-right');
 
@@ -347,9 +404,13 @@ export function IncidentMap({
     });
 
     const markers = markersRef.current;
+    const droneMarkers = droneMarkersRef.current;
     return () => {
       Object.values(markers).forEach((m) => m.remove());
+      Object.values(droneMarkers).forEach((m) => m.remove());
       markersRef.current = {};
+      droneMarkersRef.current = {};
+      delete (window as unknown as { __map?: MapLibreMap }).__map;
       map.remove();
       mapRef.current = null;
       setMapLoaded(false);
@@ -420,6 +481,28 @@ export function IncidentMap({
         .addTo(map);
     }
   }, [participants, mapLoaded]);
+
+  // Update center-anchored drone markers with exact §2.5 aria-label contract.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoaded) return;
+
+    const current = droneMarkersRef.current;
+    const nextIds = new Set(drones.map((d) => d.id));
+    for (const [id, marker] of Object.entries(current)) {
+      if (!nextIds.has(id)) {
+        marker.remove();
+        delete current[id];
+      }
+    }
+    for (const d of drones) {
+      current[d.id]?.remove();
+      const el = buildDroneMarkerElement(d);
+      current[d.id] = new Marker({ element: el, anchor: 'center' })
+        .setLngLat([d.lon, d.lat])
+        .addTo(map);
+    }
+  }, [drones, mapLoaded]);
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-xl border border-neutral-800 bg-neutral-950">
