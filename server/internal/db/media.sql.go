@@ -64,11 +64,7 @@ INSERT INTO media (
   storage_key, thumb_key, captured_at, location, heading_deg, audience
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7,
-  $8, $9, $10,
-  CASE WHEN $11::float8 IS NOT NULL AND $12::float8 IS NOT NULL
-    THEN ST_SetSRID(ST_MakePoint($12::float8, $11::float8), 4326)
-    ELSE NULL END,
-  $13, $14
+  $8, $9, $10, NULL, $11, $12
 )
 RETURNING id, incident_id, uploader_id, kind, mime, bytes, sha256,
   storage_key, thumb_key, captured_at, heading_deg, audience
@@ -85,8 +81,6 @@ type InsertMediaParams struct {
 	StorageKey string             `json:"storage_key"`
 	ThumbKey   pgtype.Text        `json:"thumb_key"`
 	CapturedAt pgtype.Timestamptz `json:"captured_at"`
-	Column11   float64            `json:"column_11"`
-	Column12   float64            `json:"column_12"`
 	HeadingDeg pgtype.Float4      `json:"heading_deg"`
 	Audience   []pgtype.UUID      `json:"audience"`
 }
@@ -118,12 +112,89 @@ func (q *Queries) InsertMedia(ctx context.Context, arg InsertMediaParams) (Inser
 		arg.StorageKey,
 		arg.ThumbKey,
 		arg.CapturedAt,
+		arg.HeadingDeg,
+		arg.Audience,
+	)
+	var i InsertMediaRow
+	err := row.Scan(
+		&i.ID,
+		&i.IncidentID,
+		&i.UploaderID,
+		&i.Kind,
+		&i.Mime,
+		&i.Bytes,
+		&i.Sha256,
+		&i.StorageKey,
+		&i.ThumbKey,
+		&i.CapturedAt,
+		&i.HeadingDeg,
+		&i.Audience,
+	)
+	return i, err
+}
+
+const insertMediaWithLocation = `-- name: InsertMediaWithLocation :one
+INSERT INTO media (
+  id, incident_id, uploader_id, kind, mime, bytes, sha256,
+  storage_key, thumb_key, captured_at, location, heading_deg, audience
+) VALUES (
+  $1, $2, $3, $4, $5, $6, $7,
+  $8, $9, $10, ST_SetSRID(ST_MakePoint($11::float8, $12::float8), 4326), $13, $14
+)
+RETURNING id, incident_id, uploader_id, kind, mime, bytes, sha256,
+  storage_key, thumb_key, captured_at, heading_deg, audience
+`
+
+type InsertMediaWithLocationParams struct {
+	ID         pgtype.UUID        `json:"id"`
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	UploaderID pgtype.UUID        `json:"uploader_id"`
+	Kind       string             `json:"kind"`
+	Mime       string             `json:"mime"`
+	Bytes      int64              `json:"bytes"`
+	Sha256     []byte             `json:"sha256"`
+	StorageKey string             `json:"storage_key"`
+	ThumbKey   pgtype.Text        `json:"thumb_key"`
+	CapturedAt pgtype.Timestamptz `json:"captured_at"`
+	Column11   float64            `json:"column_11"`
+	Column12   float64            `json:"column_12"`
+	HeadingDeg pgtype.Float4      `json:"heading_deg"`
+	Audience   []pgtype.UUID      `json:"audience"`
+}
+
+type InsertMediaWithLocationRow struct {
+	ID         pgtype.UUID        `json:"id"`
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	UploaderID pgtype.UUID        `json:"uploader_id"`
+	Kind       string             `json:"kind"`
+	Mime       string             `json:"mime"`
+	Bytes      int64              `json:"bytes"`
+	Sha256     []byte             `json:"sha256"`
+	StorageKey string             `json:"storage_key"`
+	ThumbKey   pgtype.Text        `json:"thumb_key"`
+	CapturedAt pgtype.Timestamptz `json:"captured_at"`
+	HeadingDeg pgtype.Float4      `json:"heading_deg"`
+	Audience   []pgtype.UUID      `json:"audience"`
+}
+
+func (q *Queries) InsertMediaWithLocation(ctx context.Context, arg InsertMediaWithLocationParams) (InsertMediaWithLocationRow, error) {
+	row := q.db.QueryRow(ctx, insertMediaWithLocation,
+		arg.ID,
+		arg.IncidentID,
+		arg.UploaderID,
+		arg.Kind,
+		arg.Mime,
+		arg.Bytes,
+		arg.Sha256,
+		arg.StorageKey,
+		arg.ThumbKey,
+		arg.CapturedAt,
 		arg.Column11,
 		arg.Column12,
 		arg.HeadingDeg,
 		arg.Audience,
 	)
-	var i InsertMediaRow
+	var i InsertMediaWithLocationRow
 	err := row.Scan(
 		&i.ID,
 		&i.IncidentID,
