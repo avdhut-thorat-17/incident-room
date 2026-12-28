@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Map as MapLibreMap,
+  Marker,
   NavigationControl,
   addProtocol,
+  type GeoJSONSource,
   type GeoJSONSourceSpecification,
   type MapMouseEvent,
   type StyleSpecification,
@@ -10,6 +12,8 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Protocol } from 'pmtiles';
 import siteGeoJsonRaw from '../../../site/site.geojson?raw';
+import { formatAge, type Fresh } from '../freshness/freshness';
+import { accuracyCirclePolygon } from './geo';
 
 const siteGeoJson = JSON.parse(siteGeoJsonRaw) as GeoJSONSourceSpecification['data'];
 
@@ -80,16 +84,81 @@ export interface SiteSelection {
   note?: string;
 }
 
-export interface IncidentMapProps {
-  onSelectPoint?: (lngLat: { lon: number; lat: number }) => void;
-  highlightedSiteId?: string | null;
-  children?: React.ReactNode;
+export interface ParticipantMarkerData {
+  id: string;
+  callsign: string;
+  displayName: string;
+  lat: number;
+  lon: number;
+  accuracyM?: number;
+  headingDeg?: number;
+  source: 'gps' | 'manual';
+  fresh: Fresh;
+  ageMs: number | null;
+  hidden?: boolean;
 }
 
-export function IncidentMap({ onSelectPoint, highlightedSiteId }: IncidentMapProps) {
+export interface IncidentMapProps {
+  participants?: ParticipantMarkerData[];
+  incidentArea?: GeoJSONSourceSpecification['data'] | null;
+  onSelectPoint?: (lngLat: { lon: number; lat: number }) => void;
+  highlightedSiteId?: string | null;
+}
+
+function buildMarkerElement(p: ParticipantMarkerData): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'flex flex-col items-center select-none';
+  wrap.setAttribute('data-fresh', p.fresh);
+
+  const badge = document.createElement('div');
+  const staleOrLost = p.fresh === 'stale' || p.fresh === 'disconnected';
+  const delayed = p.fresh === 'delayed';
+
+  badge.className = staleOrLost
+    ? 'flex h-8 min-w-8 items-center justify-center rounded-full border-2 border-dashed border-neutral-400 bg-transparent px-1.5 font-mono text-xs font-bold text-neutral-300'
+    : delayed
+      ? 'flex h-8 min-w-8 items-center justify-center rounded-full border-2 border-amber-400 bg-amber-950 px-1.5 font-mono text-xs font-bold text-amber-200'
+      : 'flex h-8 min-w-8 items-center justify-center rounded-full border-2 border-emerald-400 bg-emerald-950 px-1.5 font-mono text-xs font-bold text-emerald-100';
+  // Use textContent only — never innerHTML with user/sim text (§9.1).
+  badge.textContent = p.callsign;
+  wrap.appendChild(badge);
+
+  if (typeof p.headingDeg === 'number' && !staleOrLost) {
+    const arrow = document.createElement('div');
+    arrow.className = 'text-[10px] leading-none text-emerald-300';
+    arrow.style.transform = `rotate(${p.headingDeg}deg)`;
+    arrow.textContent = '▲';
+    wrap.insertBefore(arrow, badge);
+  }
+
+  const label = document.createElement('div');
+  label.className = 'mt-0.5 whitespace-nowrap rounded bg-neutral-950/90 px-1 text-[10px] text-neutral-200';
+  const parts: string[] = [];
+  if (p.source === 'manual') parts.push('manual');
+  if (p.hidden) parts.push('BG');
+  if (p.ageMs !== null) parts.push(formatAge(p.ageMs));
+  label.textContent = parts.length > 0 ? `${p.displayName} · ${parts.join(' · ')}` : p.displayName;
+  wrap.appendChild(label);
+
+  return wrap;
+}
+
+export function IncidentMap({
+  participants = [],
+  incidentArea = null,
+  onSelectPoint,
+  highlightedSiteId,
+}: IncidentMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const markersRef = useRef<Record<string, Marker>>({});
+  const onSelectRef = useRef(onSelectPoint);
   const [selected, setSelected] = useState<SiteSelection | null>(null);
+  const [mapLoaded, setMapLoaded] = useState(false);
+
+  useEffect(() => {
+    onSelectRef.current = onSelectPoint;
+  }, [onSelectPoint]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -112,6 +181,30 @@ export function IncidentMap({ onSelectPoint, highlightedSiteId }: IncidentMapPro
       map.addSource('site', {
         type: 'geojson',
         data: siteGeoJson,
+      });
+
+      map.addSource('incident-area', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addSource('accuracy-circles', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'incident-area-fill',
+        type: 'fill',
+        source: 'incident-area',
+        paint: { 'fill-color': '#ef4444', 'fill-opacity': 0.14 },
+      });
+
+      map.addLayer({
+        id: 'incident-area-outline',
+        type: 'line',
+        source: 'incident-area',
+        paint: { 'line-color': '#ef4444', 'line-width': 2.5 },
       });
 
       map.addLayer({
@@ -150,6 +243,41 @@ export function IncidentMap({ onSelectPoint, highlightedSiteId }: IncidentMapPro
           'line-color': '#64748b',
           'line-width': 4,
           'line-dasharray': [2, 1],
+        },
+      });
+
+      map.addLayer({
+        id: 'accuracy-circles-fill',
+        type: 'fill',
+        source: 'accuracy-circles',
+        paint: {
+          'fill-color': [
+            'case',
+            ['==', ['get', 'fresh'], 'live'],
+            '#10b981',
+            ['==', ['get', 'fresh'], 'delayed'],
+            '#f59e0b',
+            '#9ca3af',
+          ],
+          'fill-opacity': 0.15,
+        },
+      });
+
+      map.addLayer({
+        id: 'accuracy-circles-outline',
+        type: 'line',
+        source: 'accuracy-circles',
+        paint: {
+          'line-color': [
+            'case',
+            ['==', ['get', 'fresh'], 'live'],
+            '#10b981',
+            ['==', ['get', 'fresh'], 'delayed'],
+            '#f59e0b',
+            '#9ca3af',
+          ],
+          'line-width': 1,
+          'line-dasharray': [2, 2],
         },
       });
 
@@ -194,7 +322,7 @@ export function IncidentMap({ onSelectPoint, highlightedSiteId }: IncidentMapPro
           layers: ['site-buildings', 'site-points'],
         });
         const top = hits[0];
-        if (top?.properties) {
+        if (top?.properties && !onSelectRef.current) {
           const props = top.properties as Record<string, unknown>;
           setSelected({
             id: String(props.id ?? ''),
@@ -208,20 +336,30 @@ export function IncidentMap({ onSelectPoint, highlightedSiteId }: IncidentMapPro
           });
           return;
         }
+        if (onSelectRef.current) {
+          onSelectRef.current({ lon: e.lngLat.lng, lat: e.lngLat.lat });
+          return;
+        }
         setSelected(null);
-        onSelectPoint?.({ lon: e.lngLat.lng, lat: e.lngLat.lat });
       });
+
+      setMapLoaded(true);
     });
 
+    const markers = markersRef.current;
     return () => {
+      Object.values(markers).forEach((m) => m.remove());
+      markersRef.current = {};
       map.remove();
       mapRef.current = null;
+      setMapLoaded(false);
     };
-  }, [onSelectPoint]);
+  }, []);
 
+  // Update highlighted site outline.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.getLayer('site-buildings-outline')) return;
+    if (!map || !mapLoaded || !map.getLayer('site-buildings-outline')) return;
     map.setPaintProperty('site-buildings-outline', 'line-color', [
       'case',
       ['==', ['get', 'id'], highlightedSiteId ?? ''],
@@ -234,7 +372,54 @@ export function IncidentMap({ onSelectPoint, highlightedSiteId }: IncidentMapPro
       3.5,
       1.5,
     ]);
-  }, [highlightedSiteId]);
+  }, [highlightedSiteId, mapLoaded]);
+
+  // Update incident area polygon source.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoaded) return;
+    const src = map.getSource('incident-area') as GeoJSONSource | undefined;
+    if (!src) return;
+    src.setData(incidentArea ?? { type: 'FeatureCollection', features: [] });
+  }, [incidentArea, mapLoaded]);
+
+  // Update participant markers & accuracy circles with honest freshness visuals.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoaded) return;
+
+    const currentMarkers = markersRef.current;
+    const nextIds = new Set(participants.map((p) => p.id));
+
+    for (const [id, marker] of Object.entries(currentMarkers)) {
+      if (!nextIds.has(id)) {
+        marker.remove();
+        delete currentMarkers[id];
+      }
+    }
+
+    const circleFeatures = participants
+      .filter((p) => typeof p.accuracyM === 'number' && p.accuracyM > 0)
+      .map((p) => ({
+        type: 'Feature' as const,
+        properties: { id: p.id, fresh: p.fresh },
+        geometry: accuracyCirclePolygon(p.lat, p.lon, p.accuracyM!),
+      }));
+
+    const circleSrc = map.getSource('accuracy-circles') as GeoJSONSource | undefined;
+    circleSrc?.setData({
+      type: 'FeatureCollection',
+      features: circleFeatures,
+    });
+
+    for (const p of participants) {
+      currentMarkers[p.id]?.remove();
+      const el = buildMarkerElement(p);
+      currentMarkers[p.id] = new Marker({ element: el, anchor: 'center' })
+        .setLngLat([p.lon, p.lat])
+        .addTo(map);
+    }
+  }, [participants, mapLoaded]);
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-xl border border-neutral-800 bg-neutral-950">
