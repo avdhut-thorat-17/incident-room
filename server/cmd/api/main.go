@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -82,6 +83,9 @@ func main() {
 			}
 		}
 
+		var posMu sync.Mutex
+		lastPosWrite := make(map[string]time.Time)
+
 		hub = realtime.NewHub(realtime.HubOptions{
 			Logger: logger,
 			ReadEvents: func(readCtx context.Context, incidentID uuid.UUID, afterSeq int64, limit int32) ([]eventlog.Event, error) {
@@ -101,6 +105,63 @@ func main() {
 				OnVisibility: func(_ context.Context, incidentID, participantID uuid.UUID, hidden bool) {
 					data, _ := json.Marshal(map[string]any{"online": true, "hidden": hidden, "lastSeenMs": time.Now().UTC().UnixMilli()})
 					hub.PublishEphemeral(incidentID, realtime.EphemeralState{Kind: "presence", Key: participantID.String(), Data: data})
+				},
+				OnPosition: func(hookCtx context.Context, incidentID, participantID uuid.UUID, pos realtime.PositionInput) {
+					receivedAt := time.Now().UTC().Truncate(time.Microsecond)
+					observedAt := receivedAt.Add(-time.Duration(pos.FixAgeMs) * time.Millisecond)
+
+					// Ephemeral lane fans out latest value immediately.
+					payload := map[string]any{
+						"participantId": participantID.String(),
+						"lat":           pos.Lat,
+						"lon":           pos.Lon,
+						"source":        pos.Source,
+						"observedAtMs":  observedAt.UnixMilli(),
+					}
+					if pos.AccuracyM != nil {
+						payload["accuracyM"] = *pos.AccuracyM
+					}
+					if pos.HeadingDeg != nil {
+						payload["headingDeg"] = *pos.HeadingDeg
+					}
+					data, _ := json.Marshal(payload)
+					hub.PublishEphemeral(incidentID, realtime.EphemeralState{
+						Kind:  "position",
+						Key:   participantID.String(),
+						AgeMs: pos.FixAgeMs,
+						Data:  data,
+					})
+
+					// Persist at 1 Hz max per participant (§3.3).
+					key := incidentID.String() + ":" + participantID.String()
+					posMu.Lock()
+					shouldWrite := receivedAt.Sub(lastPosWrite[key]) >= time.Second
+					if shouldWrite {
+						lastPosWrite[key] = receivedAt
+					}
+					posMu.Unlock()
+					if !shouldWrite {
+						return
+					}
+
+					var acc, hdg pgtype.Float4
+					if pos.AccuracyM != nil {
+						acc = pgtype.Float4{Float32: *pos.AccuracyM, Valid: true}
+					}
+					if pos.HeadingDeg != nil {
+						hdg = pgtype.Float4{Float32: *pos.HeadingDeg, Valid: true}
+					}
+					_ = queries.InsertPosition(hookCtx, db.InsertPositionParams{
+						IncidentID:    pgtype.UUID{Bytes: incidentID, Valid: true},
+						ParticipantID: pgtype.UUID{Bytes: participantID, Valid: true},
+						ObservedAt:    pgtype.Timestamptz{Time: observedAt, Valid: true},
+						ReceivedAt:    pgtype.Timestamptz{Time: receivedAt, Valid: true},
+						Column5:       pos.Lon,
+						Column6:       pos.Lat,
+						AccuracyM:     acc,
+						HeadingDeg:    hdg,
+						Source:        pos.Source,
+					})
 				},
 				OnCursor: func(hookCtx context.Context, incidentID, participantID uuid.UUID, seq int64) {
 					_ = queries.RecordDeliveryCursor(hookCtx, db.RecordDeliveryCursorParams{

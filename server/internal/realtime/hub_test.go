@@ -157,3 +157,25 @@ func TestSlowConsumerClosesWith4008(t *testing.T) {
 		t.Fatal("expected close command on overflow")
 	}
 }
+
+func TestParsePositionValidation(t *testing.T) {
+	lat, lon := 18.52, 73.85
+	age := int64(250)
+	acc := 8.5
+	hdg := 90.0
+
+	p, ok := parsePosition(ClientFrame{
+		T: "position", Lat: &lat, Lon: &lon, AccuracyM: &acc, HeadingDeg: &hdg, FixAgeMs: &age, Source: "gps",
+	})
+	if !ok || p.Source != "gps" || p.FixAgeMs != 250 || p.AccuracyM == nil || p.HeadingDeg == nil {
+		t.Fatalf("expected valid position, got %+v ok=%v", p, ok)
+	}
+
+	badLat := 91.0
+	if _, ok := parsePosition(ClientFrame{T: "position", Lat: &badLat, Lon: &lon, FixAgeMs: &age, Source: "gps"}); ok {
+		t.Fatal("expected out-of-range lat to fail")
+	}
+	if _, ok := parsePosition(ClientFrame{T: "position", Lat: &lat, Lon: &lon, FixAgeMs: &age, Source: "wifi"}); ok {
+		t.Fatal("expected invalid source to fail")
+	}
+}

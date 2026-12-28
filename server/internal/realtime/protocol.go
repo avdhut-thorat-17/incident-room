@@ -25,15 +25,31 @@ const (
 
 // ClientFrame is the JSON envelope sent from client to server.
 type ClientFrame struct {
-	T        string          `json:"t"`
-	V        int             `json:"v,omitempty"`
-	LastSeq  int64           `json:"lastSeq,omitempty"`
-	T0       int64           `json:"t0,omitempty"`
-	Seq      int64           `json:"seq,omitempty"`
-	EventIDs []string        `json:"eventIds,omitempty"`
-	Hidden   *bool           `json:"hidden,omitempty"`
-	Mode     string          `json:"mode,omitempty"`
-	Raw      json.RawMessage `json:"-"`
+	T          string          `json:"t"`
+	V          int             `json:"v,omitempty"`
+	LastSeq    int64           `json:"lastSeq,omitempty"`
+	T0         int64           `json:"t0,omitempty"`
+	Seq        int64           `json:"seq,omitempty"`
+	EventIDs   []string        `json:"eventIds,omitempty"`
+	Hidden     *bool           `json:"hidden,omitempty"`
+	Mode       string          `json:"mode,omitempty"`
+	Lat        *float64        `json:"lat,omitempty"`
+	Lon        *float64        `json:"lon,omitempty"`
+	AccuracyM  *float64        `json:"accuracyM,omitempty"`
+	HeadingDeg *float64        `json:"headingDeg,omitempty"`
+	FixAgeMs   *int64          `json:"fixAgeMs,omitempty"`
+	Source     string          `json:"source,omitempty"`
+	Raw        json.RawMessage `json:"-"`
+}
+
+// PositionInput is a validated position update received on the ephemeral lane.
+type PositionInput struct {
+	Lat        float64
+	Lon        float64
+	AccuracyM  *float32
+	HeadingDeg *float32
+	FixAgeMs   int64
+	Source     string
 }
 
 // ServerFrame is the JSON envelope sent from server to client.
