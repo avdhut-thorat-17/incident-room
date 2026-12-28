@@ -27,6 +27,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/media"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/review"
 )
 
 func main() {
@@ -54,6 +55,7 @@ func main() {
 		mediaLK    *media.LiveKit
 		mediaStore *media.StoreHandler
 		commsH     *comms.Handler
+		reviewH    *review.Handler
 		hub        *realtime.Hub
 	)
 	if cfg.DatabaseURL != "" {
@@ -256,6 +258,11 @@ func main() {
 			Logger:  logger,
 			OnEvent: hub.Notify,
 		})
+		reviewH = review.NewHandler(review.Options{
+			Pool:    pool,
+			Logger:  logger,
+			OnEvent: hub.Notify,
+		})
 	} else {
 		logger.Warn("DATABASE_URL not set; API routes disabled")
 	}
@@ -270,6 +277,7 @@ func main() {
 		Media:          mediaLK,
 		MediaStore:     mediaStore,
 		Comms:          commsH,
+		Review:         reviewH,
 		Realtime:       hub,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})

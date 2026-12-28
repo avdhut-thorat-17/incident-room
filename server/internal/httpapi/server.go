@@ -17,6 +17,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/media"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/review"
 )
 
 // Options configures the HTTP API router.
@@ -30,6 +31,7 @@ type Options struct {
 	Media          *media.LiveKit
 	MediaStore     *media.StoreHandler
 	Comms          *comms.Handler
+	Review         *review.Handler
 	Realtime       *realtime.Hub
 	AllowedOrigins []string
 	JoinLimiter    *access.RateLimiter
@@ -74,6 +76,9 @@ func NewRouter(opts Options) http.Handler {
 			api.Use(originChecker.Middleware)
 
 			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
+			if opts.Review != nil {
+				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/timeline", opts.Review.Timeline)
+			}
 			api.With(joinLimiter.Middleware).Post("/join", opts.Access.Join)
 			if opts.Drone != nil {
 				api.Get("/ingest", opts.Drone.ServeIngest)
