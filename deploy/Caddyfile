@@ -1,0 +1,29 @@
+{$CADDY_SITE_ADDRESS::80} {
+	header {
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy host.docker.internal:8080
+	}
+
+	handle /healthz {
+		reverse_proxy host.docker.internal:8080
+	}
+
+	handle /readyz {
+		reverse_proxy host.docker.internal:8080
+	}
+
+	handle_path /livekit/* {
+		reverse_proxy livekit:7880
+	}
+
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
