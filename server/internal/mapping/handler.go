@@ -521,3 +521,87 @@ func toFeatureDTO(
 	}
 	return dto
 }
+
+// AssignGroup handles PATCH /api/v1/incidents/{incidentId}/features/{featureId}/assign (ActionEditZones).
+func (h *Handler) AssignGroup(w http.ResponseWriter, r *http.Request) {
+	sess, ok := access.SessionFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "Valid session required.")
+		return
+	}
+	featID, err := uuid.Parse(chi.URLParam(r, "featureId"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "Feature not found.")
+		return
+	}
+
+	var req struct {
+		GroupID *string `json:"groupId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Invalid JSON body.")
+		return
+	}
+	var groupPG pgtype.UUID
+	if req.GroupID != nil && *req.GroupID != "" {
+		gid, parseErr := uuid.Parse(*req.GroupID)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "validation_error", "Invalid groupId.")
+			return
+		}
+		groupPG = access.ToPGUUID(gid)
+	}
+
+	ctx := r.Context()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "Database unavailable.")
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	row, err := db.New(tx).AssignFeatureGroup(ctx, db.AssignFeatureGroupParams{
+		ID:            access.ToPGUUID(featID),
+		IncidentID:    access.ToPGUUID(sess.IncidentID),
+		AssignedGroup: groupPG,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "not_found", "Active feature not found.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to assign group.")
+		return
+	}
+
+	evBody, _ := eventlog.CanonicalJSON(map[string]any{
+		"featureId":     featID.String(),
+		"assignedGroup": req.GroupID,
+		"callsign":      row.Callsign,
+	})
+	ev, _, err := eventlog.Append(ctx, tx, eventlog.AppendParams{
+		IncidentID: sess.IncidentID,
+		Type:       "feature.status_changed",
+		ActorID:    &sess.ParticipantID,
+		RecordedAt: now,
+		Body:       evBody,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to record assignment.")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to commit assignment.")
+		return
+	}
+	if h.onEvent != nil {
+		h.onEvent(sess.IncidentID)
+	}
+	dto := toFeatureDTO(row.ID, row.Version, row.Kind, row.Callsign, row.Label, row.GeomJson, row.Status, row.CreatedBy, row.CreatedAt, row.SupersededAt)
+	if row.AssignedGroup.Valid {
+		g := uuid.UUID(row.AssignedGroup.Bytes).String()
+		dto.AssignedGroup = &g
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"seq": ev.Seq, "feature": dto})
+}
