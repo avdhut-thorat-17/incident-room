@@ -16,6 +16,9 @@ type Config struct {
 	DatabaseURL     string
 	OperatorKey     string
 	PublicBaseURL   string
+	IngestWSURL     string
+	SimURL          string
+	SimSharedSecret string
 	CookieSecure    bool
 	SessionTTL      time.Duration
 	ShutdownTimeout time.Duration
@@ -66,6 +69,9 @@ func Load() (Config, error) {
 		DatabaseURL:     strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		OperatorKey:     strings.TrimSpace(os.Getenv("OPERATOR_KEY")),
 		PublicBaseURL:   strings.TrimRight(envOrDefault("PUBLIC_BASE_URL", "http://localhost:5173"), "/"),
+		IngestWSURL:     strings.TrimRight(envOrDefault("INGEST_WS_URL", "ws://localhost:8080/api/v1/ingest"), "/"),
+		SimURL:          strings.TrimRight(strings.TrimSpace(os.Getenv("SIM_URL")), "/"),
+		SimSharedSecret: strings.TrimSpace(os.Getenv("SIM_SHARED_SECRET")),
 		CookieSecure:    cookieSecure,
 		SessionTTL:      time.Duration(sessionHours) * time.Hour,
 		ShutdownTimeout: time.Duration(shutdownSecs) * time.Second,

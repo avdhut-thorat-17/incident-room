@@ -1,0 +1,80 @@
+name: chemical-warehouse-fire
+durationSeconds: 900
+siteCenter:
+  lat: 18.52075
+  lon: 73.85670
+
+drones:
+  - externalId: sim-a
+    name: "Dock 1 · M30T"
+    cameraMode: thermal
+    altAglM: 60
+    pitchDeg: 45
+    hfovDeg: 70
+    vfovDeg: 43
+    orbitRadiusM: 55
+    speedDegPerSec: 6
+    batteryStartPct: 68
+    batteryDrainPerMin: 3.5
+    descriptors:
+      - key: wind_ms
+        label: Wind
+        unit: m/s
+        kind: number
+      - key: hotspot_temp_c
+        label: Hotspot Temp
+        unit: "°C"
+        kind: number
+      - key: link_quality
+        label: Link Quality
+        kind: string
+    fields:
+      wind_ms: 4.2
+      hotspot_temp_c: 142.5
+      link_quality: good
+
+  - externalId: sim-b
+    name: "Dock 2 · M30"
+    cameraMode: rgb
+    altAglM: 80
+    pitchDeg: 38
+    hfovDeg: 64
+    vfovDeg: 39
+    orbitRadiusM: 85
+    speedDegPerSec: -4
+    batteryStartPct: 91
+    batteryDrainPerMin: 2.2
+    descriptors:
+      - key: smoke_density
+        label: Smoke Density
+        unit: "%"
+        kind: number
+      - key: battery_temp_c
+        label: Battery Temp
+        unit: "°C"
+        kind: number
+      - key: rtk_status
+        label: RTK
+        kind: string
+    fields:
+      smoke_density: 64
+      battery_temp_c: 37.8
+      rtk_status: fixed
+
+events:
+  - atSeconds: 30
+    droneId: sim-a
+    kind: person_detected
+    data:
+      lat: 18.52070
+      lon: 73.85665
+      locationLabel: "Warehouse A Roof"
+      confidence: 0.86
+  - atSeconds: 180
+    droneId: sim-b
+    kind: tank_failure
+    data:
+      lat: 18.52122
+      lon: 73.85628
+      locationLabel: "Tank 3"
+      severity: critical
