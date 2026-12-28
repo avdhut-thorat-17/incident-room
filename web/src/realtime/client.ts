@@ -1,3 +1,4 @@
+import { wipeIncidentData } from '../offline/db';
 import type { ClientFrame, ServerFrame } from './protocol';
 import { useRealtimeStore } from './store';
 
@@ -150,6 +151,11 @@ export class RealtimeClient {
         store.setBye(reason);
         this.stopped = true;
         this.clearTimers();
+        if (reason === 'closed' || reason === 'removed' || reason === 'revoked') {
+          void wipeIncidentData(this.incidentId).catch(() => {
+            // IndexedDB may be unavailable in restricted contexts.
+          });
+        }
         this.onBye?.(reason);
         break;
       }

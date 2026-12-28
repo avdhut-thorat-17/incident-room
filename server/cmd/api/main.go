@@ -196,11 +196,28 @@ func main() {
 				hub.DisconnectParticipant(incidentID, participantID, reason, realtime.CloseRemovedOrRevoked)
 			},
 		})
+		mediaLK = media.NewLiveKit(media.LiveKitOptions{
+			URL:       cfg.LiveKitURL,
+			PublicURL: cfg.LiveKitPublicURL,
+			APIKey:    cfg.LiveKitAPIKey,
+			APISecret: cfg.LiveKitAPISecret,
+			Logger:    logger,
+		})
 		incidentH = incident.NewHandler(incident.Options{
 			Pool:       pool,
 			Logger:     logger,
 			OnEvent:    hub.Notify,
 			OnlineList: hub.OnlineParticipants,
+			OnCloseWS: func(incidentID uuid.UUID) error {
+				hub.CloseIncident(incidentID)
+				return nil
+			},
+			OnDeleteRoom: func(delCtx context.Context, incidentID uuid.UUID) error {
+				if mediaLK == nil || !mediaLK.Configured() {
+					return nil
+				}
+				return mediaLK.DeleteRoom(delCtx, incidentID)
+			},
 		})
 		mappingH = mapping.NewHandler(mapping.Options{
 			Pool:    pool,
@@ -222,13 +239,6 @@ func main() {
 					Data:  data,
 				})
 			},
-		})
-		mediaLK = media.NewLiveKit(media.LiveKitOptions{
-			URL:       cfg.LiveKitURL,
-			PublicURL: cfg.LiveKitPublicURL,
-			APIKey:    cfg.LiveKitAPIKey,
-			APISecret: cfg.LiveKitAPISecret,
-			Logger:    logger,
 		})
 		blobStore, blobErr := media.NewLocalBlobStore(cfg.MediaDir)
 		if blobErr != nil {

@@ -88,6 +88,7 @@ func NewRouter(opts Options) http.Handler {
 				if opts.Incident != nil {
 					inc.Get("/snapshot", opts.Incident.Snapshot)
 					inc.With(access.RequireAction(access.ActionUpdateStatus)).Post("/status", opts.Incident.UpdateStatus)
+					inc.With(access.RequireAction(access.ActionCloseIncident)).Post("/close", opts.Incident.Close)
 				}
 				if opts.Mapping != nil {
 					inc.Get("/features", opts.Mapping.ListFeatures)
