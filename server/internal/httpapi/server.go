@@ -85,6 +85,11 @@ func NewRouter(opts Options) http.Handler {
 	r.Handle("/metrics", obs.Default)
 
 	if opts.Access != nil {
+		// Non-browser drone ingest authenticates via scoped Bearer token (no cookie/Origin header).
+		if opts.Drone != nil {
+			r.Get("/api/v1/ingest", opts.Drone.ServeIngest)
+		}
+
 		r.Route("/api/v1", func(api chi.Router) {
 			api.Use(originChecker.Middleware)
 
@@ -96,9 +101,6 @@ func NewRouter(opts Options) http.Handler {
 				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/report", opts.Review.Report)
 			}
 			api.With(joinLimiter.Middleware).Post("/join", opts.Access.Join)
-			if opts.Drone != nil {
-				api.Get("/ingest", opts.Drone.ServeIngest)
-			}
 
 			api.Route("/incidents/{incidentId}", func(inc chi.Router) {
 				inc.Use(opts.Access.RequireSession)

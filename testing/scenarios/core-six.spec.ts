@@ -42,8 +42,10 @@ test('core-six: single join, broadcast delivery, private DM isolation, zero runt
     body: JSON.stringify({ role: 'responder' }),
   });
   expect(invRes.status).toBe(201);
-  const inv = (await invRes.json()) as { invite: { token: string } };
-  const joinUrl = `${cfg.appUrl}/j#${inv.invite.token}`;
+  const inv = (await invRes.json()) as { link: string };
+  const fragment = inv.link.split('#')[1];
+  expect(fragment).toBeTruthy();
+  const joinUrl = `${cfg.appUrl}/j#${fragment}`;
 
   const firefighter = await createActor(browser, 'firefighter');
   const police = await createActor(browser, 'police');

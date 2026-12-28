@@ -29,7 +29,7 @@ export async function createActor(browser: Browser, name: ActorName): Promise<Ac
     viewport: VIEWPORTS[name],
     serviceWorkers: 'block',
   });
-  await context.tracing.start({ screenshots: true, snapshots: true });
+  // Tracing is already started globally by playwright.config.ts (trace: 'on').
   const page = await context.newPage();
 
   const wsFrames: ActorHandle['wsFrames'] = [];
