@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/drone"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
@@ -23,6 +24,7 @@ type Options struct {
 	Access         *access.Handler
 	Incident       *incident.Handler
 	Mapping        *mapping.Handler
+	Drone          *drone.Handler
 	Realtime       *realtime.Hub
 	AllowedOrigins []string
 	JoinLimiter    *access.RateLimiter
@@ -68,6 +70,9 @@ func NewRouter(opts Options) http.Handler {
 
 			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
 			api.With(joinLimiter.Middleware).Post("/join", opts.Access.Join)
+			if opts.Drone != nil {
+				api.Get("/ingest", opts.Drone.ServeIngest)
+			}
 
 			api.Route("/incidents/{incidentId}", func(inc chi.Router) {
 				inc.Use(opts.Access.RequireSession)

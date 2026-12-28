@@ -19,6 +19,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/drone"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/httpapi"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
@@ -47,6 +48,7 @@ func main() {
 		accessH    *access.Handler
 		incidentH  *incident.Handler
 		mappingH   *mapping.Handler
+		droneH     *drone.Handler
 		hub        *realtime.Hub
 	)
 	if cfg.DatabaseURL != "" {
@@ -200,6 +202,22 @@ func main() {
 			Logger:  logger,
 			OnEvent: hub.Notify,
 		})
+		droneH = drone.NewHandler(drone.Options{
+			Pool:        pool,
+			Logger:      logger,
+			SimBaseURL:  cfg.SimURL,
+			SimSecret:   cfg.SimSharedSecret,
+			IngestWSURL: cfg.IngestWSURL,
+			OnEvent:     hub.Notify,
+			OnTelemetry: func(incidentID, droneID uuid.UUID, ageMs int64, data json.RawMessage) {
+				hub.PublishEphemeral(incidentID, realtime.EphemeralState{
+					Kind:  "drone",
+					Key:   droneID.String(),
+					AgeMs: ageMs,
+					Data:  data,
+				})
+			},
+		})
 	} else {
 		logger.Warn("DATABASE_URL not set; API routes disabled")
 	}
@@ -210,6 +228,7 @@ func main() {
 		Access:         accessH,
 		Incident:       incidentH,
 		Mapping:        mappingH,
+		Drone:          droneH,
 		Realtime:       hub,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})
