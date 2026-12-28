@@ -66,11 +66,16 @@ func NewRouter(opts Options) http.Handler {
 			api.Route("/incidents/{incidentId}", func(inc chi.Router) {
 				inc.Use(opts.Access.RequireSession)
 
+				inc.Get("/participants", opts.Access.ListParticipants)
+				inc.Post("/leave", opts.Access.Leave)
+
 				inc.Group(func(owner chi.Router) {
 					owner.Use(access.RequireAction(access.ActionManageInvites))
 					owner.Post("/invites", opts.Access.CreateInvite)
 					owner.Get("/invites", opts.Access.ListInvites)
 					owner.Delete("/invites/{inviteId}", opts.Access.RevokeInvite)
+					owner.Delete("/participants/{pid}", opts.Access.RemoveParticipant)
+					owner.Patch("/participants/{pid}/role", opts.Access.UpdateParticipantRole)
 				})
 			})
 		})

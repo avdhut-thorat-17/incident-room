@@ -76,3 +76,32 @@ RETURNING id, uses;
 SELECT count(*)::int
 FROM participants
 WHERE incident_id = $1 AND callsign LIKE $2;
+
+-- name: ListParticipantsByIncident :many
+SELECT id, incident_id, display_name, org, role, callsign, joined_at, left_at, removed_at
+FROM participants
+WHERE incident_id = $1
+ORDER BY joined_at ASC, id ASC;
+
+-- name: MarkParticipantLeft :one
+UPDATE participants
+SET left_at = $3
+WHERE id = $1 AND incident_id = $2 AND left_at IS NULL AND removed_at IS NULL
+RETURNING id, incident_id, display_name, org, role, callsign, joined_at, left_at, removed_at;
+
+-- name: MarkParticipantRemoved :one
+UPDATE participants
+SET removed_at = $3
+WHERE id = $1 AND incident_id = $2 AND removed_at IS NULL
+RETURNING id, incident_id, display_name, org, role, callsign, joined_at, left_at, removed_at;
+
+-- name: RevokeParticipantSessions :exec
+UPDATE sessions
+SET revoked_at = $2
+WHERE participant_id = $1 AND revoked_at IS NULL;
+
+-- name: UpdateParticipantRole :one
+UPDATE participants
+SET role = $3
+WHERE id = $1 AND incident_id = $2 AND left_at IS NULL AND removed_at IS NULL
+RETURNING id, incident_id, display_name, org, role, callsign, joined_at, left_at, removed_at;

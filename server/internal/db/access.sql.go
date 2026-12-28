@@ -338,6 +338,103 @@ func (q *Queries) ListInvitesByIncident(ctx context.Context, incidentID pgtype.U
 	return items, nil
 }
 
+const listParticipantsByIncident = `-- name: ListParticipantsByIncident :many
+SELECT id, incident_id, display_name, org, role, callsign, joined_at, left_at, removed_at
+FROM participants
+WHERE incident_id = $1
+ORDER BY joined_at ASC, id ASC
+`
+
+func (q *Queries) ListParticipantsByIncident(ctx context.Context, incidentID pgtype.UUID) ([]Participant, error) {
+	rows, err := q.db.Query(ctx, listParticipantsByIncident, incidentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Participant{}
+	for rows.Next() {
+		var i Participant
+		if err := rows.Scan(
+			&i.ID,
+			&i.IncidentID,
+			&i.DisplayName,
+			&i.Org,
+			&i.Role,
+			&i.Callsign,
+			&i.JoinedAt,
+			&i.LeftAt,
+			&i.RemovedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markParticipantLeft = `-- name: MarkParticipantLeft :one
+UPDATE participants
+SET left_at = $3
+WHERE id = $1 AND incident_id = $2 AND left_at IS NULL AND removed_at IS NULL
+RETURNING id, incident_id, display_name, org, role, callsign, joined_at, left_at, removed_at
+`
+
+type MarkParticipantLeftParams struct {
+	ID         pgtype.UUID        `json:"id"`
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	LeftAt     pgtype.Timestamptz `json:"left_at"`
+}
+
+func (q *Queries) MarkParticipantLeft(ctx context.Context, arg MarkParticipantLeftParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, markParticipantLeft, arg.ID, arg.IncidentID, arg.LeftAt)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.IncidentID,
+		&i.DisplayName,
+		&i.Org,
+		&i.Role,
+		&i.Callsign,
+		&i.JoinedAt,
+		&i.LeftAt,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
+const markParticipantRemoved = `-- name: MarkParticipantRemoved :one
+UPDATE participants
+SET removed_at = $3
+WHERE id = $1 AND incident_id = $2 AND removed_at IS NULL
+RETURNING id, incident_id, display_name, org, role, callsign, joined_at, left_at, removed_at
+`
+
+type MarkParticipantRemovedParams struct {
+	ID         pgtype.UUID        `json:"id"`
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	RemovedAt  pgtype.Timestamptz `json:"removed_at"`
+}
+
+func (q *Queries) MarkParticipantRemoved(ctx context.Context, arg MarkParticipantRemovedParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, markParticipantRemoved, arg.ID, arg.IncidentID, arg.RemovedAt)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.IncidentID,
+		&i.DisplayName,
+		&i.Org,
+		&i.Role,
+		&i.Callsign,
+		&i.JoinedAt,
+		&i.LeftAt,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
 const revokeInvite = `-- name: RevokeInvite :one
 UPDATE invites
 SET revoked_at = $3
@@ -372,6 +469,52 @@ func (q *Queries) RevokeInvite(ctx context.Context, arg RevokeInviteParams) (Rev
 		&i.MaxUses,
 		&i.Uses,
 		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const revokeParticipantSessions = `-- name: RevokeParticipantSessions :exec
+UPDATE sessions
+SET revoked_at = $2
+WHERE participant_id = $1 AND revoked_at IS NULL
+`
+
+type RevokeParticipantSessionsParams struct {
+	ParticipantID pgtype.UUID        `json:"participant_id"`
+	RevokedAt     pgtype.Timestamptz `json:"revoked_at"`
+}
+
+func (q *Queries) RevokeParticipantSessions(ctx context.Context, arg RevokeParticipantSessionsParams) error {
+	_, err := q.db.Exec(ctx, revokeParticipantSessions, arg.ParticipantID, arg.RevokedAt)
+	return err
+}
+
+const updateParticipantRole = `-- name: UpdateParticipantRole :one
+UPDATE participants
+SET role = $3
+WHERE id = $1 AND incident_id = $2 AND left_at IS NULL AND removed_at IS NULL
+RETURNING id, incident_id, display_name, org, role, callsign, joined_at, left_at, removed_at
+`
+
+type UpdateParticipantRoleParams struct {
+	ID         pgtype.UUID `json:"id"`
+	IncidentID pgtype.UUID `json:"incident_id"`
+	Role       string      `json:"role"`
+}
+
+func (q *Queries) UpdateParticipantRole(ctx context.Context, arg UpdateParticipantRoleParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, updateParticipantRole, arg.ID, arg.IncidentID, arg.Role)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.IncidentID,
+		&i.DisplayName,
+		&i.Org,
+		&i.Role,
+		&i.Callsign,
+		&i.JoinedAt,
+		&i.LeftAt,
+		&i.RemovedAt,
 	)
 	return i, err
 }
