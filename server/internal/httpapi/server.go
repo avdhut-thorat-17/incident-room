@@ -79,6 +79,8 @@ func NewRouter(opts Options) http.Handler {
 			if opts.Review != nil {
 				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/timeline", opts.Review.Timeline)
 				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/replay", opts.Review.Replay)
+				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/verify", opts.Review.Verify)
+				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/report", opts.Review.Report)
 			}
 			api.With(joinLimiter.Middleware).Post("/join", opts.Access.Join)
 			if opts.Drone != nil {
