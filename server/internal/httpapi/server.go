@@ -9,15 +9,18 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
 )
 
 // Options configures the HTTP API router.
 type Options struct {
 	Logger     *slog.Logger
 	ReadyCheck func(ctx context.Context) error
+	Access     *access.Handler
 }
 
-// NewRouter constructs the chi router with baseline middleware and health endpoints.
+// NewRouter constructs the chi router with baseline middleware, health endpoints, and API routes.
 func NewRouter(opts Options) http.Handler {
 	logger := opts.Logger
 	if logger == nil {
@@ -44,6 +47,12 @@ func NewRouter(opts Options) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+
+	if opts.Access != nil {
+		r.Route("/api/v1", func(api chi.Router) {
+			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
+		})
+	}
 
 	return r
 }

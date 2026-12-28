@@ -10,6 +10,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/httpapi"
 )
@@ -26,8 +29,41 @@ func main() {
 	}))
 	slog.SetDefault(logger)
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var (
+		pool       *pgxpool.Pool
+		readyCheck func(context.Context) error
+		accessH    *access.Handler
+	)
+	if cfg.DatabaseURL != "" {
+		pool, err = pgxpool.New(ctx, cfg.DatabaseURL)
+		if err != nil {
+			logger.Error("failed to configure postgres pool", "err", err)
+			os.Exit(1)
+		}
+		defer pool.Close()
+
+		readyCheck = func(checkCtx context.Context) error {
+			return pool.Ping(checkCtx)
+		}
+		accessH = access.NewHandler(access.Options{
+			Pool:          pool,
+			Logger:        logger,
+			OperatorKey:   cfg.OperatorKey,
+			PublicBaseURL: cfg.PublicBaseURL,
+			CookieSecure:  cfg.CookieSecure,
+			SessionTTL:    cfg.SessionTTL,
+		})
+	} else {
+		logger.Warn("DATABASE_URL not set; API routes disabled")
+	}
+
 	router := httpapi.NewRouter(httpapi.Options{
-		Logger: logger,
+		Logger:     logger,
+		ReadyCheck: readyCheck,
+		Access:     accessH,
 	})
 
 	srv := &http.Server{
@@ -38,9 +74,6 @@ func main() {
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errCh := make(chan error, 1)
 	go func() {
