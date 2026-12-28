@@ -1,5 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { JoinScreen, type JoinedSession } from '../features/access/JoinScreen';
+import { IncidentHeader } from '../features/incident/IncidentHeader';
+import { PresenceList, type PresenceMember } from '../features/presence/PresenceList';
+import { ViewerLinkBanner } from '../freshness/ViewerLinkBanner';
+import { evaluate } from '../freshness/freshness';
+import { RealtimeClient } from '../realtime/client';
+import { useRealtimeStore } from '../realtime/store';
 
 function readInitialInviteToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -11,28 +17,101 @@ function readInitialInviteToken(): string | null {
   return hash;
 }
 
+function ActiveRoom({ session }: { session: JoinedSession }) {
+  const connected = useRealtimeStore((s) => s.connected);
+  const lastServerFrameAt = useRealtimeStore((s) => s.lastServerFrameAt);
+  const ephemeral = useRealtimeStore((s) => s.ephemeral);
+  const events = useRealtimeStore((s) => s.events);
+  const [status, setStatus] = useState(session.incident.status);
+  const [members, setMembers] = useState<PresenceMember[]>([
+    {
+      id: session.participant.id,
+      displayName: session.participant.displayName,
+      org: session.participant.org,
+      role: session.participant.role,
+      callsign: session.participant.callsign,
+      online: true,
+    },
+  ]);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const client = new RealtimeClient({ incidentId: session.incident.id });
+    client.start();
+
+    let cancelled = false;
+    void fetch(`/api/v1/incidents/${session.incident.id}/snapshot`, { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { incident?: { status: string }; participants?: PresenceMember[] } | null) => {
+        if (cancelled || !data) return;
+        if (data.incident?.status) setStatus(data.incident.status);
+        if (Array.isArray(data.participants)) setMembers(data.participants);
+      })
+      .catch(() => {
+        // Offline / retry handled by realtime client.
+      });
+
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      client.stop();
+    };
+  }, [session.incident.id]);
+
+  // Apply live incident status updates from durable events.
+  const latestStatusEvent = [...events].reverse().find((e) => e.type === 'incident.status_changed');
+  let displayedStatus = status;
+  if (latestStatusEvent) {
+    try {
+      const parsed = JSON.parse(latestStatusEvent.body) as { status?: string };
+      if (parsed.status) displayedStatus = parsed.status;
+    } catch {
+      // Ignore malformed body.
+    }
+  }
+
+  const linkAgeMs = lastServerFrameAt === null ? null : Math.max(0, now - lastServerFrameAt);
+  const viewerLink = evaluate('viewer_link', linkAgeMs, !connected);
+
+  const enrichedMembers = members.map((m) => {
+    const pres = ephemeral[`presence:${m.id}`];
+    if (!pres || typeof pres.data !== 'object' || pres.data === null) return m;
+    const d = pres.data as { online?: boolean; hidden?: boolean; lastSeenMs?: number };
+    return {
+      ...m,
+      online: d.online ?? m.online,
+      hidden: d.hidden ?? m.hidden,
+      lastSeenAgeMs: typeof d.lastSeenMs === 'number' ? Math.max(0, now - d.lastSeenMs) : null,
+    };
+  });
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-neutral-950 text-neutral-100">
+      <IncidentHeader
+        title={session.incident.title}
+        status={displayedStatus}
+        startedAt={session.incident.startedAt}
+      />
+      <ViewerLinkBanner />
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 p-4">
+        <section>
+          <h2 className="mb-2 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
+            Participants ({enrichedMembers.length})
+          </h2>
+          <PresenceList members={enrichedMembers} viewerLink={viewerLink} />
+        </section>
+      </main>
+    </div>
+  );
+}
+
 export function App() {
   const [inviteToken] = useState<string | null>(() => readInitialInviteToken());
   const [session, setSession] = useState<JoinedSession | null>(null);
 
   if (session) {
-    return (
-      <main className="flex min-h-dvh flex-col justify-center bg-neutral-950 px-6 text-neutral-100">
-        <div className="mx-auto w-full max-w-md rounded-xl border border-neutral-800 bg-neutral-900 p-6">
-          <p className="text-xs font-medium tracking-wider text-amber-400 uppercase">
-            {session.incident.status}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold">{session.incident.title}</h1>
-          <p className="mt-2 text-sm text-neutral-300">
-            Joined as <span className="font-semibold text-neutral-100">{session.participant.displayName}</span>{' '}
-            ({session.participant.org} · <span className="font-mono">{session.participant.callsign}</span>)
-          </p>
-          <p className="mt-4 text-xs text-neutral-400">
-            Live map and event stream connect in Phase 2–3.
-          </p>
-        </div>
-      </main>
-    );
+    return <ActiveRoom session={session} />;
   }
 
   if (inviteToken) {

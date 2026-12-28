@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 )
 
@@ -19,6 +20,7 @@ type Options struct {
 	Logger         *slog.Logger
 	ReadyCheck     func(ctx context.Context) error
 	Access         *access.Handler
+	Incident       *incident.Handler
 	Realtime       *realtime.Hub
 	AllowedOrigins []string
 	JoinLimiter    *access.RateLimiter
@@ -70,6 +72,10 @@ func NewRouter(opts Options) http.Handler {
 
 				if opts.Realtime != nil {
 					inc.Get("/ws", opts.Realtime.ServeWS)
+				}
+				if opts.Incident != nil {
+					inc.Get("/snapshot", opts.Incident.Snapshot)
+					inc.With(access.RequireAction(access.ActionUpdateStatus)).Post("/status", opts.Incident.UpdateStatus)
 				}
 				inc.Get("/participants", opts.Access.ListParticipants)
 				inc.Post("/leave", opts.Access.Leave)

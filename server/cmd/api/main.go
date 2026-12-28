@@ -20,6 +20,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/httpapi"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
 )
 
@@ -42,6 +43,7 @@ func main() {
 		pool       *pgxpool.Pool
 		readyCheck func(context.Context) error
 		accessH    *access.Handler
+		incidentH  *incident.Handler
 		hub        *realtime.Hub
 	)
 	if cfg.DatabaseURL != "" {
@@ -124,6 +126,12 @@ func main() {
 				hub.DisconnectParticipant(incidentID, participantID, reason, realtime.CloseRemovedOrRevoked)
 			},
 		})
+		incidentH = incident.NewHandler(incident.Options{
+			Pool:       pool,
+			Logger:     logger,
+			OnEvent:    hub.Notify,
+			OnlineList: hub.OnlineParticipants,
+		})
 	} else {
 		logger.Warn("DATABASE_URL not set; API routes disabled")
 	}
@@ -132,6 +140,7 @@ func main() {
 		Logger:         logger,
 		ReadyCheck:     readyCheck,
 		Access:         accessH,
+		Incident:       incidentH,
 		Realtime:       hub,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})
