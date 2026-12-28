@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 )
 
 // Options configures access HTTP handlers.
@@ -22,6 +23,8 @@ type Options struct {
 	PublicBaseURL string
 	CookieSecure  bool
 	SessionTTL    time.Duration
+	OnEvent       func(incidentID uuid.UUID)
+	OnDisconnect  func(incidentID, participantID uuid.UUID, reason string)
 }
 
 // Handler serves incident access endpoints.
@@ -32,6 +35,8 @@ type Handler struct {
 	publicBaseURL string
 	cookieSecure  bool
 	sessionTTL    time.Duration
+	onEvent       func(incidentID uuid.UUID)
+	onDisconnect  func(incidentID, participantID uuid.UUID, reason string)
 }
 
 // NewHandler constructs an access Handler.
@@ -51,6 +56,8 @@ func NewHandler(opts Options) *Handler {
 		publicBaseURL: strings.TrimRight(opts.PublicBaseURL, "/"),
 		cookieSecure:  opts.CookieSecure,
 		sessionTTL:    ttl,
+		onEvent:       opts.OnEvent,
+		onDisconnect:  opts.OnDisconnect,
 	}
 }
 
@@ -232,10 +239,48 @@ func (h *Handler) CreateIncident(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	startedBody, _ := eventlog.CanonicalJSON(map[string]string{
+		"title":  req.Title,
+		"kind":   req.Kind,
+		"siteId": req.SiteID,
+	})
+	if _, _, err := eventlog.Append(ctx, tx, eventlog.AppendParams{
+		IncidentID: incID,
+		Type:       "incident.started",
+		ActorID:    &ownerID,
+		RecordedAt: now,
+		Body:       startedBody,
+	}); err != nil {
+		h.logger.Error("append incident.started failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to create incident.")
+		return
+	}
+	joinedBody, _ := eventlog.CanonicalJSON(map[string]string{
+		"participantId": ownerID.String(),
+		"displayName":   owner.DisplayName,
+		"org":           owner.Org,
+		"role":          owner.Role,
+		"callsign":      owner.Callsign,
+	})
+	if _, _, err := eventlog.Append(ctx, tx, eventlog.AppendParams{
+		IncidentID: incID,
+		Type:       "participant.joined",
+		ActorID:    &ownerID,
+		RecordedAt: now,
+		Body:       joinedBody,
+	}); err != nil {
+		h.logger.Error("append owner joined failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to create incident.")
+		return
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		h.logger.Error("commit create incident failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to create incident.")
 		return
+	}
+	if h.onEvent != nil {
+		h.onEvent(incID)
 	}
 
 	h.logger.Info("incident created", "incident_id", incID.String(), "kind", inc.Kind, "site_id", inc.SiteID)

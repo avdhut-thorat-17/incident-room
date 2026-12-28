@@ -40,3 +40,8 @@ SELECT incident_id, seq, id, type, actor_id, audience,
 FROM events
 WHERE incident_id = $1
 ORDER BY seq ASC;
+
+-- name: RecordDeliveryCursor :exec
+INSERT INTO delivery_cursors (incident_id, participant_id, up_to_seq, at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (incident_id, participant_id, up_to_seq) DO NOTHING;

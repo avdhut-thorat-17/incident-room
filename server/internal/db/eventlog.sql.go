@@ -213,6 +213,29 @@ func (q *Queries) LockIncidentForAppend(ctx context.Context, id pgtype.UUID) (Lo
 	return i, err
 }
 
+const recordDeliveryCursor = `-- name: RecordDeliveryCursor :exec
+INSERT INTO delivery_cursors (incident_id, participant_id, up_to_seq, at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (incident_id, participant_id, up_to_seq) DO NOTHING
+`
+
+type RecordDeliveryCursorParams struct {
+	IncidentID    pgtype.UUID        `json:"incident_id"`
+	ParticipantID pgtype.UUID        `json:"participant_id"`
+	UpToSeq       int64              `json:"up_to_seq"`
+	At            pgtype.Timestamptz `json:"at"`
+}
+
+func (q *Queries) RecordDeliveryCursor(ctx context.Context, arg RecordDeliveryCursorParams) error {
+	_, err := q.db.Exec(ctx, recordDeliveryCursor,
+		arg.IncidentID,
+		arg.ParticipantID,
+		arg.UpToSeq,
+		arg.At,
+	)
+	return err
+}
+
 const updateIncidentSequenceAndHash = `-- name: UpdateIncidentSequenceAndHash :exec
 UPDATE incidents
 SET last_seq = $2, last_hash = $3
