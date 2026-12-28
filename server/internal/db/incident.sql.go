@@ -11,6 +11,81 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const closeIncident = `-- name: CloseIncident :one
+UPDATE incidents
+SET status = 'closed', ended_at = $2
+WHERE id = $1 AND status <> 'closed'
+RETURNING id, title, kind, site_id, status, started_at, ended_at, last_seq, last_hash
+`
+
+type CloseIncidentParams struct {
+	ID      pgtype.UUID        `json:"id"`
+	EndedAt pgtype.Timestamptz `json:"ended_at"`
+}
+
+func (q *Queries) CloseIncident(ctx context.Context, arg CloseIncidentParams) (Incident, error) {
+	row := q.db.QueryRow(ctx, closeIncident, arg.ID, arg.EndedAt)
+	var i Incident
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Kind,
+		&i.SiteID,
+		&i.Status,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.LastSeq,
+		&i.LastHash,
+	)
+	return i, err
+}
+
+const countActiveParticipantsForIncident = `-- name: CountActiveParticipantsForIncident :one
+SELECT COUNT(*)::bigint
+FROM participants
+WHERE incident_id = $1 AND left_at IS NULL AND removed_at IS NULL
+`
+
+func (q *Queries) CountActiveParticipantsForIncident(ctx context.Context, incidentID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveParticipantsForIncident, incidentID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const revokeAllInvitesForIncident = `-- name: RevokeAllInvitesForIncident :exec
+UPDATE invites
+SET revoked_at = $2
+WHERE incident_id = $1 AND revoked_at IS NULL
+`
+
+type RevokeAllInvitesForIncidentParams struct {
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
+func (q *Queries) RevokeAllInvitesForIncident(ctx context.Context, arg RevokeAllInvitesForIncidentParams) error {
+	_, err := q.db.Exec(ctx, revokeAllInvitesForIncident, arg.IncidentID, arg.RevokedAt)
+	return err
+}
+
+const revokeAllSessionsForIncident = `-- name: RevokeAllSessionsForIncident :exec
+UPDATE sessions
+SET revoked_at = $2
+WHERE revoked_at IS NULL
+  AND participant_id IN (SELECT id FROM participants WHERE incident_id = $1)
+`
+
+type RevokeAllSessionsForIncidentParams struct {
+	IncidentID pgtype.UUID        `json:"incident_id"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
+func (q *Queries) RevokeAllSessionsForIncident(ctx context.Context, arg RevokeAllSessionsForIncidentParams) error {
+	_, err := q.db.Exec(ctx, revokeAllSessionsForIncident, arg.IncidentID, arg.RevokedAt)
+	return err
+}
+
 const updateIncidentStatus = `-- name: UpdateIncidentStatus :one
 UPDATE incidents
 SET status = $2

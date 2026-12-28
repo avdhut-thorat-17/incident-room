@@ -1,6 +1,7 @@
 package incident
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -18,18 +19,26 @@ import (
 
 // Options configures incident lifecycle handlers.
 type Options struct {
-	Pool       *pgxpool.Pool
-	Logger     *slog.Logger
-	OnEvent    func(incidentID uuid.UUID)
-	OnlineList func(incidentID uuid.UUID) []uuid.UUID
+	Pool           *pgxpool.Pool
+	Logger         *slog.Logger
+	OnEvent        func(incidentID uuid.UUID)
+	OnlineList     func(incidentID uuid.UUID) []uuid.UUID
+	OnCloseWS      func(incidentID uuid.UUID) error
+	OnDeleteRoom   func(ctx context.Context, incidentID uuid.UUID) error
+	OnDetachDrones func(ctx context.Context, incidentID uuid.UUID) error
+	RetryDelay     time.Duration
 }
 
 // Handler serves incident status and snapshot endpoints.
 type Handler struct {
-	pool       *pgxpool.Pool
-	logger     *slog.Logger
-	onEvent    func(incidentID uuid.UUID)
-	onlineList func(incidentID uuid.UUID) []uuid.UUID
+	pool           *pgxpool.Pool
+	logger         *slog.Logger
+	onEvent        func(incidentID uuid.UUID)
+	onlineList     func(incidentID uuid.UUID) []uuid.UUID
+	onCloseWS      func(incidentID uuid.UUID) error
+	onDeleteRoom   func(ctx context.Context, incidentID uuid.UUID) error
+	onDetachDrones func(ctx context.Context, incidentID uuid.UUID) error
+	retryDelay     time.Duration
 }
 
 // NewHandler constructs an incident Handler.
@@ -38,11 +47,19 @@ func NewHandler(opts Options) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	retryDelay := opts.RetryDelay
+	if retryDelay <= 0 {
+		retryDelay = 250 * time.Millisecond
+	}
 	return &Handler{
-		pool:       opts.Pool,
-		logger:     logger,
-		onEvent:    opts.OnEvent,
-		onlineList: opts.OnlineList,
+		pool:           opts.Pool,
+		logger:         logger,
+		onEvent:        opts.OnEvent,
+		onlineList:     opts.OnlineList,
+		onCloseWS:      opts.OnCloseWS,
+		onDeleteRoom:   opts.OnDeleteRoom,
+		onDetachDrones: opts.OnDetachDrones,
+		retryDelay:     retryDelay,
 	}
 }
 

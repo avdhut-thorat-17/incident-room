@@ -17,6 +17,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/media"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/review"
 )
 
 // Options configures the HTTP API router.
@@ -30,6 +31,7 @@ type Options struct {
 	Media          *media.LiveKit
 	MediaStore     *media.StoreHandler
 	Comms          *comms.Handler
+	Review         *review.Handler
 	Realtime       *realtime.Hub
 	AllowedOrigins []string
 	JoinLimiter    *access.RateLimiter
@@ -74,6 +76,12 @@ func NewRouter(opts Options) http.Handler {
 			api.Use(originChecker.Middleware)
 
 			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
+			if opts.Review != nil {
+				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/timeline", opts.Review.Timeline)
+				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/replay", opts.Review.Replay)
+				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/verify", opts.Review.Verify)
+				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/report", opts.Review.Report)
+			}
 			api.With(joinLimiter.Middleware).Post("/join", opts.Access.Join)
 			if opts.Drone != nil {
 				api.Get("/ingest", opts.Drone.ServeIngest)
@@ -88,6 +96,7 @@ func NewRouter(opts Options) http.Handler {
 				if opts.Incident != nil {
 					inc.Get("/snapshot", opts.Incident.Snapshot)
 					inc.With(access.RequireAction(access.ActionUpdateStatus)).Post("/status", opts.Incident.UpdateStatus)
+					inc.With(access.RequireAction(access.ActionCloseIncident)).Post("/close", opts.Incident.Close)
 				}
 				if opts.Mapping != nil {
 					inc.Get("/features", opts.Mapping.ListFeatures)
@@ -119,6 +128,10 @@ func NewRouter(opts Options) http.Handler {
 					inc.Post("/rollcalls/{rid}/answer", opts.Comms.AnswerRollCall)
 					inc.Post("/requests", opts.Comms.CreateDroneRequest)
 					inc.With(access.RequireAction(access.ActionManageDrones)).Patch("/requests/{requestId}", opts.Comms.UpdateDroneRequest)
+				}
+				if opts.Review != nil {
+					inc.Get("/catchup", opts.Review.CatchUp)
+					inc.With(access.RequireAction(access.ActionTransferCommand)).Post("/handover", opts.Review.Handover)
 				}
 				inc.Get("/participants", opts.Access.ListParticipants)
 				inc.Post("/leave", opts.Access.Leave)

@@ -27,6 +27,7 @@ import (
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/media"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/realtime"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/review"
 )
 
 func main() {
@@ -54,6 +55,7 @@ func main() {
 		mediaLK    *media.LiveKit
 		mediaStore *media.StoreHandler
 		commsH     *comms.Handler
+		reviewH    *review.Handler
 		hub        *realtime.Hub
 	)
 	if cfg.DatabaseURL != "" {
@@ -196,11 +198,28 @@ func main() {
 				hub.DisconnectParticipant(incidentID, participantID, reason, realtime.CloseRemovedOrRevoked)
 			},
 		})
+		mediaLK = media.NewLiveKit(media.LiveKitOptions{
+			URL:       cfg.LiveKitURL,
+			PublicURL: cfg.LiveKitPublicURL,
+			APIKey:    cfg.LiveKitAPIKey,
+			APISecret: cfg.LiveKitAPISecret,
+			Logger:    logger,
+		})
 		incidentH = incident.NewHandler(incident.Options{
 			Pool:       pool,
 			Logger:     logger,
 			OnEvent:    hub.Notify,
 			OnlineList: hub.OnlineParticipants,
+			OnCloseWS: func(incidentID uuid.UUID) error {
+				hub.CloseIncident(incidentID)
+				return nil
+			},
+			OnDeleteRoom: func(delCtx context.Context, incidentID uuid.UUID) error {
+				if mediaLK == nil || !mediaLK.Configured() {
+					return nil
+				}
+				return mediaLK.DeleteRoom(delCtx, incidentID)
+			},
 		})
 		mappingH = mapping.NewHandler(mapping.Options{
 			Pool:    pool,
@@ -223,13 +242,6 @@ func main() {
 				})
 			},
 		})
-		mediaLK = media.NewLiveKit(media.LiveKitOptions{
-			URL:       cfg.LiveKitURL,
-			PublicURL: cfg.LiveKitPublicURL,
-			APIKey:    cfg.LiveKitAPIKey,
-			APISecret: cfg.LiveKitAPISecret,
-			Logger:    logger,
-		})
 		blobStore, blobErr := media.NewLocalBlobStore(cfg.MediaDir)
 		if blobErr != nil {
 			logger.Error("failed to initialize media blob store", "err", blobErr)
@@ -242,6 +254,11 @@ func main() {
 			OnEvent: hub.Notify,
 		})
 		commsH = comms.NewHandler(comms.Options{
+			Pool:    pool,
+			Logger:  logger,
+			OnEvent: hub.Notify,
+		})
+		reviewH = review.NewHandler(review.Options{
 			Pool:    pool,
 			Logger:  logger,
 			OnEvent: hub.Notify,
@@ -260,6 +277,7 @@ func main() {
 		Media:          mediaLK,
 		MediaStore:     mediaStore,
 		Comms:          commsH,
+		Review:         reviewH,
 		Realtime:       hub,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})
