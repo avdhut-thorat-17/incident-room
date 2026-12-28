@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/comms"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/drone"
@@ -52,6 +53,7 @@ func main() {
 		droneH     *drone.Handler
 		mediaLK    *media.LiveKit
 		mediaStore *media.StoreHandler
+		commsH     *comms.Handler
 		hub        *realtime.Hub
 	)
 	if cfg.DatabaseURL != "" {
@@ -239,6 +241,11 @@ func main() {
 			Logger:  logger,
 			OnEvent: hub.Notify,
 		})
+		commsH = comms.NewHandler(comms.Options{
+			Pool:    pool,
+			Logger:  logger,
+			OnEvent: hub.Notify,
+		})
 	} else {
 		logger.Warn("DATABASE_URL not set; API routes disabled")
 	}
@@ -252,6 +259,7 @@ func main() {
 		Drone:          droneH,
 		Media:          mediaLK,
 		MediaStore:     mediaStore,
+		Comms:          commsH,
 		Realtime:       hub,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})

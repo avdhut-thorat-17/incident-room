@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/comms"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/drone"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
@@ -28,6 +29,7 @@ type Options struct {
 	Drone          *drone.Handler
 	Media          *media.LiveKit
 	MediaStore     *media.StoreHandler
+	Comms          *comms.Handler
 	Realtime       *realtime.Hub
 	AllowedOrigins []string
 	JoinLimiter    *access.RateLimiter
@@ -105,6 +107,18 @@ func NewRouter(opts Options) http.Handler {
 				if opts.MediaStore != nil {
 					inc.Post("/media", opts.MediaStore.Upload)
 					inc.Get("/media/{mid}", opts.MediaStore.Download)
+				}
+				if opts.Comms != nil {
+					inc.Get("/groups", opts.Comms.ListGroups)
+					inc.With(access.RequireAction(access.ActionManageGroups)).Post("/groups", opts.Comms.CreateGroup)
+					inc.Get("/messages", opts.Comms.ListMessages)
+					inc.Post("/messages", opts.Comms.SendMessage)
+					inc.Post("/messages/{mid}/ack", opts.Comms.AckMessage)
+					inc.Get("/messages/{mid}/receipts", opts.Comms.GetReceipts)
+					inc.With(access.RequireAction(access.ActionManageRollcall)).Post("/rollcalls", opts.Comms.CreateRollCall)
+					inc.Post("/rollcalls/{rid}/answer", opts.Comms.AnswerRollCall)
+					inc.Post("/requests", opts.Comms.CreateDroneRequest)
+					inc.With(access.RequireAction(access.ActionManageDrones)).Patch("/requests/{requestId}", opts.Comms.UpdateDroneRequest)
 				}
 				inc.Get("/participants", opts.Access.ListParticipants)
 				inc.Post("/leave", opts.Access.Leave)
