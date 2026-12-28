@@ -32,11 +32,12 @@ type simSession struct {
 	profile    scenario.DroneProfile
 	cancel     context.CancelFunc
 	mu         sync.Mutex
-	stopTelem  bool
-	lagMs      int64
-	lowBattery bool
-	conn       *websocket.Conn
-	yawTarget  *scenario.LatLon
+	stopTelem   bool
+	freezeVideo bool
+	lagMs       int64
+	lowBattery  bool
+	conn        *websocket.Conn
+	yawTarget   *scenario.LatLon
 }
 
 type simServer struct {
@@ -72,10 +73,13 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /", s.handleConsole)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "scenario": s.scenario.Name})
 	})
+	mux.HandleFunc("GET /sessions", s.requireSecret(s.handleListSessions))
 	mux.HandleFunc("POST /sessions", s.requireSecret(s.handleCreateSession))
+	mux.HandleFunc("POST /sessions/{id}/fault", s.requireSecret(s.handleFault))
 	mux.HandleFunc("DELETE /sessions/{id}", s.requireSecret(s.handleDeleteSession))
 
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
@@ -170,6 +174,115 @@ func (s *simServer) handleDeleteSession(w http.ResponseWriter, r *http.Request) 
 	}
 	sess.cancel()
 	writeJSON(w, http.StatusOK, map[string]string{"status": "stopped"})
+}
+
+func (s *simServer) handleListSessions(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	out := make([]map[string]any, 0, len(s.sessions))
+	for _, sess := range s.sessions {
+		sess.mu.Lock()
+		out = append(out, map[string]any{
+			"id":          sess.id,
+			"profile":     sess.profile.ExternalID,
+			"stopTelem":   sess.stopTelem,
+			"freezeVideo": sess.freezeVideo,
+			"lagMs":       sess.lagMs,
+			"lowBattery":  sess.lowBattery,
+		})
+		sess.mu.Unlock()
+	}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": out})
+}
+
+type faultRequest struct {
+	Fault string   `json:"fault"`
+	LagMs int64    `json:"lagMs"`
+	Lat   *float64 `json:"lat"`
+	Lon   *float64 `json:"lon"`
+}
+
+func (s *simServer) handleFault(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	s.mu.Lock()
+	sess, ok := s.sessions[id]
+	s.mu.Unlock()
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "session not found"})
+		return
+	}
+
+	var req faultRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+
+	sess.mu.Lock()
+	conn := sess.conn
+	switch req.Fault {
+	case "freeze_video":
+		sess.freezeVideo = !sess.freezeVideo
+	case "stop_telemetry":
+		sess.stopTelem = true
+	case "resume_telemetry":
+		sess.stopTelem = false
+		sess.lagMs = 0
+	case "lag_telemetry":
+		if req.LagMs <= 0 {
+			req.LagMs = 12_000
+		}
+		sess.lagMs = req.LagMs
+	case "low_battery":
+		sess.lowBattery = true
+	case "disconnect":
+		sess.mu.Unlock()
+		sess.cancel()
+		writeJSON(w, http.StatusOK, map[string]string{"status": "disconnected"})
+		return
+	case "point_camera":
+		if req.Lat != nil && req.Lon != nil {
+			sess.yawTarget = &scenario.LatLon{Lat: *req.Lat, Lon: *req.Lon}
+		}
+	case "spot_person":
+		sess.mu.Unlock()
+		if conn != nil {
+			_ = writeWS(r.Context(), conn, map[string]any{
+				"t":    "event",
+				"kind": "person_detected",
+				"data": map[string]any{"lat": 18.52070, "lon": 73.85665, "locationLabel": "Warehouse A Roof", "confidence": 0.88},
+			})
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "emitted"})
+		return
+	case "tank_failure":
+		sess.mu.Unlock()
+		if conn != nil {
+			_ = writeWS(r.Context(), conn, map[string]any{
+				"t":    "event",
+				"kind": "tank_failure",
+				"data": map[string]any{"lat": 18.52122, "lon": 73.85628, "locationLabel": "Tank 3", "severity": "critical"},
+			})
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "emitted"})
+		return
+	default:
+		sess.mu.Unlock()
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown fault"})
+		return
+	}
+	sess.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]string{"status": "applied", "fault": req.Fault})
+}
+
+func (s *simServer) handleConsole(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write([]byte(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Incident Room Sim Console</title></head>
+<body style="font-family:system-ui;background:#0a0a0a;color:#f5f5f5;padding:24px;max-width:640px">
+<h1>Drone Simulator Console (stands in for Cockpit)</h1>
+<p style="color:#a3a3a3">Not part of the product. Use Bearer token with <code>POST /sessions/{id}/fault</code>.</p>
+<p>Available faults: <code>freeze_video</code>, <code>stop_telemetry</code>, <code>resume_telemetry</code>, <code>lag_telemetry</code>, <code>low_battery</code>, <code>disconnect</code>, <code>spot_person</code>, <code>tank_failure</code>, <code>point_camera</code>.</p>
+</body></html>`))
 }
 
 func (s *simServer) runSession(ctx context.Context, sess *simSession, ingestURL, token string) {

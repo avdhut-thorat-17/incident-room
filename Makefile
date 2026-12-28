@@ -33,6 +33,7 @@ test:
 build:
 	cd server && go build -o ../bin/api ./cmd/api
 	cd sim && go build -o ../bin/sim ./cmd/sim
+	cd sim && go build -o ../bin/bots ./cmd/bots
 	cd web && npm run build
 
 check: lint test build
