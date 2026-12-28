@@ -6,10 +6,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
@@ -72,4 +74,8 @@ func (h *Handler) loadClosedIncident(ctx context.Context, w http.ResponseWriter,
 		return db.Incident{}, uuid.Nil, false
 	}
 	return inc, incID, true
+}
+
+func toPGTimestamptz(t time.Time) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: t.UTC(), Valid: true}
 }

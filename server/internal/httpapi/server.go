@@ -78,6 +78,7 @@ func NewRouter(opts Options) http.Handler {
 			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
 			if opts.Review != nil {
 				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/timeline", opts.Review.Timeline)
+				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/replay", opts.Review.Replay)
 			}
 			api.With(joinLimiter.Middleware).Post("/join", opts.Access.Join)
 			if opts.Drone != nil {
