@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -203,9 +204,11 @@ type subscriber struct {
 	lastSeq       int64
 	durable       chan ServerFrame
 
-	ephMu     sync.Mutex
-	ephemeral map[string]ServerFrame
-	ephSignal chan struct{}
+	ephMu       sync.Mutex
+	ephemeral   map[string]ServerFrame
+	lastEphSent map[string]time.Time
+	ephSignal   chan struct{}
+	lowBW       atomic.Bool
 
 	closeOnce sync.Once
 	closeCh   chan closeCmd
@@ -223,9 +226,17 @@ func newSubscriber(participantID uuid.UUID, lastSeq int64, durableCap int) *subs
 		lastSeq:       lastSeq,
 		durable:       make(chan ServerFrame, durableCap),
 		ephemeral:     make(map[string]ServerFrame),
+		lastEphSent:   make(map[string]time.Time),
 		ephSignal:     make(chan struct{}, 1),
 		closeCh:       make(chan closeCmd, 1),
 	}
+}
+
+// LowBandwidthMinInterval throttles ephemeral telemetry/position frames to 0.2 Hz in low mode (§6.8).
+const LowBandwidthMinInterval = 5 * time.Second
+
+func (s *subscriber) setNetProfile(mode string) {
+	s.lowBW.Store(mode == "low")
 }
 
 func (s *subscriber) enqueueDurable(frame ServerFrame) bool {
@@ -245,14 +256,25 @@ func (s *subscriber) enqueueDurable(frame ServerFrame) bool {
 	}
 }
 
-func (s *subscriber) setEphemeral(key string, frame ServerFrame) {
+func (s *subscriber) setEphemeralAt(key string, frame ServerFrame, now time.Time) {
 	s.ephMu.Lock()
+	if s.lowBW.Load() && (frame.Kind == "telemetry" || frame.Kind == "position") {
+		if last, ok := s.lastEphSent[key]; ok && now.Sub(last) < LowBandwidthMinInterval {
+			s.ephMu.Unlock()
+			return
+		}
+		s.lastEphSent[key] = now
+	}
 	s.ephemeral[key] = frame
 	s.ephMu.Unlock()
 	select {
 	case s.ephSignal <- struct{}{}:
 	default:
 	}
+}
+
+func (s *subscriber) setEphemeral(key string, frame ServerFrame) {
+	s.setEphemeralAt(key, frame, time.Now())
 }
 
 func (s *subscriber) drainEphemeral() []ServerFrame {

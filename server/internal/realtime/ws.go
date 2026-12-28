@@ -136,6 +136,8 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 					h.hooks.OnPosition(ctx, sess.IncidentID, sess.ParticipantID, pos)
 				}
 			}
+		case "netprofile":
+			sub.setNetProfile(frame.Mode)
 		}
 	}
 }
