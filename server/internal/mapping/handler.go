@@ -65,9 +65,10 @@ type featureDTO struct {
 	Label        string          `json:"label"`
 	Geom         json.RawMessage `json:"geom"`
 	Status       *string         `json:"status,omitempty"`
-	CreatedBy    *string         `json:"createdBy,omitempty"`
-	CreatedAt    time.Time       `json:"createdAt"`
-	SupersededAt *time.Time      `json:"supersededAt,omitempty"`
+	CreatedBy     *string         `json:"createdBy,omitempty"`
+	AssignedGroup *string         `json:"assignedGroup,omitempty"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	SupersededAt  *time.Time      `json:"supersededAt,omitempty"`
 }
 
 type createFeatureRequest struct {
@@ -375,7 +376,84 @@ func (h *Handler) UpdateFeature(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// DeleteFeature handles DELETE /api/v1/incidents/{incidentId}/features/{featureId}.
+// Soft-removes the active version by setting superseded_at and appending feature.removed.
+func (h *Handler) DeleteFeature(w http.ResponseWriter, r *http.Request) {
+	sess, ok := access.SessionFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "Valid session required.")
+		return
+	}
+	featID, err := uuid.Parse(chi.URLParam(r, "featureId"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "Feature not found.")
+		return
+	}
+
+	ctx := r.Context()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "Database unavailable.")
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	q := db.New(tx)
+	incPG := access.ToPGUUID(sess.IncidentID)
+	prev, err := q.GetLatestFeature(ctx, db.GetLatestFeatureParams{
+		ID:         access.ToPGUUID(featID),
+		IncidentID: incPG,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "not_found", "Active feature not found.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to load feature.")
+		return
+	}
+
+	if err := q.SupersedeFeatureVersion(ctx, db.SupersedeFeatureVersionParams{
+		ID:           prev.ID,
+		Version:      prev.Version,
+		SupersededAt: pgtype.Timestamptz{Time: now, Valid: true},
+		IncidentID:   incPG,
+	}); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to remove feature.")
+		return
+	}
+
+	evBody, _ := eventlog.CanonicalJSON(map[string]any{
+		"featureId": featID.String(),
+		"version":   prev.Version,
+		"kind":      prev.Kind,
+		"callsign":  prev.Callsign,
+		"label":     prev.Label,
+	})
+	ev, _, err := eventlog.Append(ctx, tx, eventlog.AppendParams{
+		IncidentID: sess.IncidentID,
+		Type:       "feature.removed",
+		ActorID:    &sess.ParticipantID,
+		RecordedAt: now,
+		Body:       evBody,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to record feature removal.")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to commit feature removal.")
+		return
+	}
+	if h.onEvent != nil {
+		h.onEvent(sess.IncidentID)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"seq": ev.Seq, "removed": true})
+}
+
 // ListFeatures handles GET /api/v1/incidents/{incidentId}/features (any member).
+// Also returns recently superseded versions (last 60 s) so clients can render dashed old outlines (§6.11).
 func (h *Handler) ListFeatures(w http.ResponseWriter, r *http.Request) {
 	sess, ok := access.SessionFromContext(r.Context())
 	if !ok {
@@ -384,7 +462,8 @@ func (h *Handler) ListFeatures(w http.ResponseWriter, r *http.Request) {
 	}
 
 	q := db.New(h.pool)
-	rows, err := q.ListActiveFeaturesByIncident(r.Context(), access.ToPGUUID(sess.IncidentID))
+	incPG := access.ToPGUUID(sess.IncidentID)
+	rows, err := q.ListActiveFeaturesByIncident(r.Context(), incPG)
 	if err != nil {
 		h.logger.Error("list features failed", "incident_id", sess.IncidentID.String(), "err", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to list features.")
@@ -393,9 +472,26 @@ func (h *Handler) ListFeatures(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]featureDTO, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toFeatureDTO(row.ID, row.Version, row.Kind, row.Callsign, row.Label, row.GeomJson, row.Status, row.CreatedBy, row.CreatedAt, row.SupersededAt))
+		dto := toFeatureDTO(row.ID, row.Version, row.Kind, row.Callsign, row.Label, row.GeomJson, row.Status, row.CreatedBy, row.CreatedAt, row.SupersededAt)
+		if row.AssignedGroup.Valid {
+			g := uuid.UUID(row.AssignedGroup.Bytes).String()
+			dto.AssignedGroup = &g
+		}
+		out = append(out, dto)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"features": out})
+
+	since := pgtype.Timestamptz{Time: time.Now().UTC().Add(-60 * time.Second), Valid: true}
+	oldRows, err := q.ListRecentlySupersededFeatures(r.Context(), db.ListRecentlySupersededFeaturesParams{
+		IncidentID:   incPG,
+		SupersededAt: since,
+	})
+	superseded := make([]featureDTO, 0)
+	if err == nil {
+		for _, row := range oldRows {
+			superseded = append(superseded, toFeatureDTO(row.ID, row.Version, row.Kind, row.Callsign, row.Label, row.GeomJson, row.Status, row.CreatedBy, row.CreatedAt, row.SupersededAt))
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"features": out, "superseded": superseded})
 }
 
 func toFeatureDTO(
