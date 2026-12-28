@@ -22,14 +22,17 @@ dev:
 
 lint:
 	cd server && go vet ./...
+	cd sim && go vet ./...
 	cd web && npm run lint
 
 test:
 	cd server && go test ./...
+	cd sim && go test ./...
 	cd web && npm test
 
 build:
 	cd server && go build -o ../bin/api ./cmd/api
+	cd sim && go build -o ../bin/sim ./cmd/sim
 	cd web && npm run build
 
 check: lint test build
