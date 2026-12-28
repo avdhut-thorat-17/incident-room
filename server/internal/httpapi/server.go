@@ -127,6 +127,10 @@ func NewRouter(opts Options) http.Handler {
 					inc.Post("/requests", opts.Comms.CreateDroneRequest)
 					inc.With(access.RequireAction(access.ActionManageDrones)).Patch("/requests/{requestId}", opts.Comms.UpdateDroneRequest)
 				}
+				if opts.Review != nil {
+					inc.Get("/catchup", opts.Review.CatchUp)
+					inc.With(access.RequireAction(access.ActionTransferCommand)).Post("/handover", opts.Review.Handover)
+				}
 				inc.Get("/participants", opts.Access.ListParticipants)
 				inc.Post("/leave", opts.Access.Leave)
 
