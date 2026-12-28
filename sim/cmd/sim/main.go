@@ -20,11 +20,14 @@ import (
 )
 
 type sessionRequest struct {
-	ID          string `json:"id"`
-	IncidentID  string `json:"incidentId"`
-	IngestURL   string `json:"ingestUrl"`
-	IngestToken string `json:"ingestToken"`
-	Profile     string `json:"profile"`
+	ID           string `json:"id"`
+	IncidentID   string `json:"incidentId"`
+	IngestURL    string `json:"ingestUrl"`
+	IngestToken  string `json:"ingestToken"`
+	LiveKitURL   string `json:"livekitUrl"`
+	LiveKitToken string `json:"livekitToken"`
+	VideoPath    string `json:"videoPath"`
+	Profile      string `json:"profile"`
 }
 
 type simSession struct {
@@ -157,6 +160,13 @@ func (s *simServer) handleCreateSession(w http.ResponseWriter, r *http.Request) 
 	s.mu.Unlock()
 
 	go s.runSession(ctx, sess, req.IngestURL, req.IngestToken)
+	if req.LiveKitURL != "" && req.LiveKitToken != "" {
+		vp := req.VideoPath
+		if vp == "" {
+			vp = "media/" + profile.ExternalID + ".h264"
+		}
+		go s.publishVideo(ctx, sess, req.LiveKitURL, req.LiveKitToken, vp)
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": sess.id, "profile": profile.ExternalID})
 }
 
