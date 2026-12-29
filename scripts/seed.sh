@@ -28,7 +28,7 @@ for role in responder operator observer; do
     -H "Content-Type: application/json" \
     -b /tmp/ir_owner_cookie.txt \
     -d "{\"role\":\"${role}\"}")
-  URL=$(printf '%s' "$INV_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.invite.url);")
+  URL=$(printf '%s' "$INV_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.link);")
   echo "  ${role} invite: ${URL}"
   if [ "$role" = "responder" ]; then
     printf '%s' "$URL" > /tmp/ir_responder_invite.txt

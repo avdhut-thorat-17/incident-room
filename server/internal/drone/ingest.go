@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 )
@@ -192,6 +193,9 @@ func (h *Handler) ServeIngest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleTelemetry(ctx context.Context, scope IngestScope, tf TelemetryFrame) {
+	if config.BugActive("b05") {
+		tf.AgeMs = 0
+	}
 	receivedAt := time.Now().UTC().Truncate(time.Microsecond)
 	observedAt := receivedAt.Add(-time.Duration(tf.AgeMs) * time.Millisecond)
 

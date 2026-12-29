@@ -25,7 +25,7 @@ interface PresenceListProps {
  */
 export function PresenceList({ members, viewerLink }: PresenceListProps) {
   return (
-    <ul className="divide-y divide-neutral-800 rounded-xl border border-neutral-800 bg-neutral-900/70">
+    <ul role="list" aria-label="Participants" className="divide-y divide-neutral-800 rounded-xl border border-neutral-800 bg-neutral-900/70">
       {members.map((m) => {
         let statusText = 'Connection lost';
         let freshState: Fresh = 'disconnected';

@@ -6,7 +6,7 @@
       "properties": { "id": "warehouse-a", "name": "Warehouse A", "kind": "building", "hazardNote": "Chemical storage" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[73.85620, 18.52040], [73.85710, 18.52040], [73.85710, 18.52100], [73.85620, 18.52100], [73.85620, 18.52040]]]
+        "coordinates": [[[73.69390, 18.56095], [73.69480, 18.56095], [73.69480, 18.56155], [73.69390, 18.56155], [73.69390, 18.56095]]]
       }
     },
     {
@@ -14,7 +14,7 @@
       "properties": { "id": "building-c", "name": "Building C", "kind": "building", "hazardNote": "Solvent store behind east wall" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[73.85745, 18.52010], [73.85815, 18.52010], [73.85815, 18.52075], [73.85745, 18.52075], [73.85745, 18.52010]]]
+        "coordinates": [[[73.69515, 18.56065], [73.69585, 18.56065], [73.69585, 18.56130], [73.69515, 18.56130], [73.69515, 18.56065]]]
       }
     },
     {
@@ -22,7 +22,7 @@
       "properties": { "id": "tank-1", "name": "Tank 1", "kind": "tank", "contents": "Diesel" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[73.85535, 18.52110], [73.85562, 18.52110], [73.85562, 18.52135], [73.85535, 18.52135], [73.85535, 18.52110]]]
+        "coordinates": [[[73.69305, 18.56165], [73.69332, 18.56165], [73.69332, 18.56190], [73.69305, 18.56190], [73.69305, 18.56165]]]
       }
     },
     {
@@ -30,7 +30,7 @@
       "properties": { "id": "tank-2", "name": "Tank 2", "kind": "tank", "contents": "Methanol" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[73.85575, 18.52110], [73.85602, 18.52110], [73.85602, 18.52135], [73.85575, 18.52135], [73.85575, 18.52110]]]
+        "coordinates": [[[73.69345, 18.56165], [73.69372, 18.56165], [73.69372, 18.56190], [73.69345, 18.56190], [73.69345, 18.56165]]]
       }
     },
     {
@@ -38,7 +38,7 @@
       "properties": { "id": "tank-3", "name": "Tank 3", "kind": "tank", "contents": "LPG" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[73.85615, 18.52110], [73.85642, 18.52110], [73.85642, 18.52135], [73.85615, 18.52135], [73.85615, 18.52110]]]
+        "coordinates": [[[73.69385, 18.56165], [73.69412, 18.56165], [73.69412, 18.56190], [73.69385, 18.56190], [73.69385, 18.56165]]]
       }
     },
     {
@@ -46,7 +46,7 @@
       "properties": { "id": "tank-4", "name": "Tank 4", "kind": "tank", "contents": "Water Reserve" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[73.85655, 18.52110], [73.85682, 18.52110], [73.85682, 18.52135], [73.85655, 18.52135], [73.85655, 18.52110]]]
+        "coordinates": [[[73.69425, 18.56165], [73.69452, 18.56165], [73.69452, 18.56190], [73.69425, 18.56190], [73.69425, 18.56165]]]
       }
     },
     {
@@ -54,28 +54,28 @@
       "properties": { "id": "north-access-road", "name": "North Access Road", "kind": "road" },
       "geometry": {
         "type": "LineString",
-        "coordinates": [[73.85480, 18.52155], [73.85860, 18.52155]]
+        "coordinates": [[73.69250, 18.56210], [73.69630, 18.56210]]
       }
     },
     {
       "type": "Feature",
       "properties": { "id": "main-gate", "name": "Main Gate", "kind": "gate" },
-      "geometry": { "type": "Point", "coordinates": [73.85510, 18.51975] }
+      "geometry": { "type": "Point", "coordinates": [73.69280, 18.56030] }
     },
     {
       "type": "Feature",
       "properties": { "id": "north-gate", "name": "North Gate", "kind": "gate" },
-      "geometry": { "type": "Point", "coordinates": [73.85500, 18.52155] }
+      "geometry": { "type": "Point", "coordinates": [73.69270, 18.56210] }
     },
     {
       "type": "Feature",
       "properties": { "id": "hydrant-1", "name": "Hydrant H1", "kind": "hydrant" },
-      "geometry": { "type": "Point", "coordinates": [73.85595, 18.52025] }
+      "geometry": { "type": "Point", "coordinates": [73.69365, 18.56080] }
     },
     {
       "type": "Feature",
       "properties": { "id": "hydrant-2", "name": "Hydrant H2", "kind": "hydrant" },
-      "geometry": { "type": "Point", "coordinates": [73.85730, 18.52120] }
+      "geometry": { "type": "Point", "coordinates": [73.69500, 18.56175] }
     }
   ]
 }

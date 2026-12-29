@@ -12,6 +12,7 @@ import (
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/comms"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/drone"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
@@ -85,9 +86,17 @@ func NewRouter(opts Options) http.Handler {
 	r.Handle("/metrics", obs.Default)
 
 	if opts.Access != nil {
+		// Non-browser drone ingest authenticates via scoped Bearer token (no cookie/Origin header).
+		if opts.Drone != nil {
+			r.Get("/api/v1/ingest", opts.Drone.ServeIngest)
+		}
+
 		r.Route("/api/v1", func(api chi.Router) {
 			api.Use(originChecker.Middleware)
 
+			api.Get("/client-flags", func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, http.StatusOK, map[string]string{"flag": config.ActiveBug()})
+			})
 			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
 			if opts.Review != nil {
 				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/timeline", opts.Review.Timeline)
@@ -96,9 +105,6 @@ func NewRouter(opts Options) http.Handler {
 				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/report", opts.Review.Report)
 			}
 			api.With(joinLimiter.Middleware).Post("/join", opts.Access.Join)
-			if opts.Drone != nil {
-				api.Get("/ingest", opts.Drone.ServeIngest)
-			}
 
 			api.Route("/incidents/{incidentId}", func(inc chi.Router) {
 				inc.Use(opts.Access.RequireSession)

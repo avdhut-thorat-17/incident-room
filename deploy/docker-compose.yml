@@ -47,5 +47,19 @@ services:
     depends_on:
       - livekit
 
+  bridge:
+    profiles: ["kit"]
+    build: ../bridge
+    restart: unless-stopped
+    environment:
+      KIT_URL: ${KIT_URL:-http://host.docker.internal:4000}
+      ORG_ID: ${ORG_ID:-flytbase}
+      BRIDGE_PORT: "8091"
+      SIM_SHARED_SECRET: ${SIM_SHARED_SECRET:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8091:8091"
+
 volumes:
   pgdata:

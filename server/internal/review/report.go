@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 )
@@ -191,6 +192,14 @@ func (h *Handler) Report(w http.ResponseWriter, r *http.Request) {
 	}
 
 	timeline := FilterTimeline(evs, pMap, TimelineFilter{})
+	if config.BugActive("b08") && len(members) > 0 {
+		wrongCallsign := members[0].Callsign
+		for i := range timeline {
+			if timeline[i].Type == "message.sent" {
+				timeline[i].ActorCallsign = wrongCallsign
+			}
+		}
+	}
 	simEvents := make([]TimelineEvent, 0)
 	for _, te := range timeline {
 		if te.Type == "sim.event" {
