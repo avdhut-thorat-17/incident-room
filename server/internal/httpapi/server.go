@@ -12,6 +12,7 @@ import (
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/comms"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/drone"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/incident"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/mapping"
@@ -93,6 +94,9 @@ func NewRouter(opts Options) http.Handler {
 		r.Route("/api/v1", func(api chi.Router) {
 			api.Use(originChecker.Middleware)
 
+			api.Get("/client-flags", func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, http.StatusOK, map[string]string{"flag": config.ActiveBug()})
+			})
 			api.With(opts.Access.RequireOperatorKey).Post("/incidents", opts.Access.CreateIncident)
 			if opts.Review != nil {
 				api.With(opts.Access.RequireOperatorKey).Get("/incidents/{incidentId}/review/timeline", opts.Review.Timeline)

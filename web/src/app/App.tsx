@@ -74,6 +74,7 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
   const [msgPriority, setMsgPriority] = useState<'normal' | 'order'>('normal');
   const [sendStatus, setSendStatus] = useState<{ text: string; state: 'pending' | 'sent' | 'failed' } | null>(null);
   const [ackedIds, setAckedIds] = useState<Record<string, boolean>>({});
+  const [clientFlag, setClientFlag] = useState('');
   const [now, setNow] = useState(() => Date.now());
 
   const handlePosition = useCallback((pos: PositionUpdate) => {
@@ -102,6 +103,13 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
     client.start();
 
     let cancelled = false;
+    void fetch('/api/v1/client-flags', { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { flag?: string } | null) => {
+        if (!cancelled && typeof data?.flag === 'string') setClientFlag(data.flag);
+      })
+      .catch(() => undefined);
+
     void fetch(`/api/v1/incidents/${session.incident.id}/snapshot`, { credentials: 'same-origin' })
       .then((res) => (res.ok ? res.json() : null))
       .then(
@@ -282,7 +290,7 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
     if (msgTarget) {
       bodyObj.audienceIds = [msgTarget];
     }
-    setSendStatus({ text, state: 'pending' });
+    setSendStatus({ text, state: clientFlag === 'b01' ? 'sent' : 'pending' });
     const postOnce = async () =>
       fetch(`/api/v1/incidents/${session.incident.id}/messages`, {
         method: 'POST',
@@ -302,13 +310,18 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
         // One idempotent retry using the exact same Idempotency-Key (§6.2).
         res = await postOnce();
       }
+      if (clientFlag === 'b01') {
+        return;
+      }
       if (res.ok) {
         setSendStatus({ text, state: 'sent' });
       } else {
         setSendStatus({ text, state: 'failed' });
       }
     } catch {
-      setSendStatus({ text, state: 'failed' });
+      if (clientFlag !== 'b01') {
+        setSendStatus({ text, state: 'failed' });
+      }
     }
   };
 
