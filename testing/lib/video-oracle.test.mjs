@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  identifyClip,
   isSignatureFrozen,
   judgeVideoVerdict,
   majorityClip,
@@ -11,15 +12,27 @@ function pattern(seed) {
   return Array.from({ length: 32 * 18 }, (_, i) => ((i * seed + seed * 17) % 255));
 }
 
-test('matchClip identifies the right clip and majority vote stabilizes noise', () => {
+test('matchClip and identifyClip catch swapped stream (e.g. drone-2 showing drone-3)', () => {
   const refs = [
     { clipId: 'drone-1', fps: 5, frames: [pattern(3), pattern(5)] },
     { clipId: 'drone-2', fps: 5, frames: [pattern(11), pattern(13)] },
+    { clipId: 'drone-3', fps: 5, frames: [pattern(23), pattern(29)] },
   ];
   const m1 = matchClip(pattern(11), refs);
   assert.equal(m1?.clipId, 'drone-2');
   assert.equal(m1?.score > 0.99, true);
   assert.equal(majorityClip(['drone-2', 'drone-2', 'drone-1', 'drone-2', 'drone-2']), 'drone-2');
+
+  // If drone-2 tab actually plays drone-3's frames, identifyClip catches it cleanly.
+  const id = identifyClip([pattern(23), pattern(29), pattern(23), pattern(23), pattern(29)], refs);
+  assert.equal(id.clipId, 'drone-3');
+  assert.equal(judgeVideoVerdict({
+    sourceMoving: true,
+    productMoving: true,
+    productLabelLive: true,
+    expectedClipId: 'drone-2',
+    matchedClipId: id.clipId,
+  }).ok, false);
 });
 
 test('isSignatureFrozen detects unchanged picture for >5s', () => {

@@ -2,19 +2,19 @@ import { expect, test } from '@playwright/test';
 import { createActor } from '../lib/actors.js';
 import { loadConfig } from '../lib/config.js';
 import { loadExpectations } from '../lib/expectations.js';
-import { checkI1Freshness, checkI2VideoMoving } from '../lib/invariants.js';
+import { ConfirmTracker, checkI1Freshness, checkI2VideoMoving } from '../lib/invariants.js';
 import { Ledger } from '../lib/ledger.js';
 import { observeScreen } from '../lib/observe.js';
 import { isSignatureFrozen, sampleVideoSignature, type SignatureSample } from '../lib/video-oracle.js';
-import { clearFaults, injectFault } from '../lib/world.js';
+import { clearFaults, injectFault, resetWorld } from '../lib/world.js';
 import { attachKitDrone, createIncidentWithInvite, ensureStackReady, joinActor } from './helpers.js';
 
-test('faults: video-freeze is never labelled Live (I2) and sim-offline ages telemetry (I1)', async ({ browser }) => {
+test('faults: video-freeze never labelled Live (I2), sim-offline ages telemetry (I1), confirmed across 3 samples', async ({ browser }) => {
   const cfg = loadConfig();
   const exp = loadExpectations();
   const ledger = new Ledger();
   await ensureStackReady(cfg, true);
-  await clearFaults(cfg, ledger);
+  await resetWorld(cfg, ledger);
 
   const inc = await createIncidentWithInvite(cfg, 'Fault Freshness Scenario');
   await attachKitDrone(cfg, inc.incidentId, inc.ownerCookie, 'drone-1', 'Drone 1');
@@ -25,33 +25,83 @@ test('faults: video-freeze is never labelled Live (I2) and sim-offline ages tele
     const video = owner.page.locator('video[aria-label="Drone 1 video"]');
     await video.waitFor({ timeout: 15_000 });
 
-    // Inject video-freeze for 12 s and sample frame signatures.
+    // Confirm initial live video frames before injecting fault (no silent skip!).
+    let initialFrame: number[] | null = null;
+    for (let i = 0; i < 20; i++) {
+      initialFrame = await sampleVideoSignature(video);
+      if (initialFrame) break;
+      await owner.page.waitForTimeout(400);
+    }
+    expect(initialFrame, 'Precondition failed: no decoded initial video frame').not.toBeNull();
+
+    // Inject video-freeze for 12 s and assert picture actually freezes.
     await injectFault(cfg, ledger, { kind: 'video-freeze', deviceId: 'drone-1', seconds: 12 });
     const samples: SignatureSample[] = [];
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 16; i++) {
       const sig = await sampleVideoSignature(video);
       if (sig) samples.push({ time: Date.now(), sig });
-      await owner.page.waitForTimeout(600);
+      await owner.page.waitForTimeout(550);
     }
-
+    expect(samples.length, 'Expected captured samples during video-freeze').toBeGreaterThanOrEqual(4);
     const frozen = isSignatureFrozen(samples, 5_000);
-    const obsVideo = await observeScreen(owner.page, 'owner');
-    const videoLive = /\blive\b/i.test(obsVideo.videoBadgeText ?? '');
-    if (frozen) {
-      expect(checkI2VideoMoving('Drone 1 video', videoLive ? 'Live' : 'Stale', false)).toBeNull();
-    }
+    expect(frozen, 'video-freeze did not produce unchanged frames for >5s').toBe(true);
 
-    // Clear video fault, then inject sim-offline for 14 s -> telemetry must NOT stay Live (catches b05).
+    const tracker = new ConfirmTracker(exp.confirm_samples);
+    let i2Finding = null;
+    for (let i = 0; i < exp.confirm_samples; i++) {
+      const obs = await observeScreen(owner.page, 'owner');
+      const videoLive = /\blive\b/i.test(obs.videoBadgeText ?? '');
+      const f = checkI2VideoMoving('Drone 1 video', videoLive ? 'Live' : 'Stale', false);
+      if (tracker.observe('i2:drone-1', f !== null)) i2Finding = f;
+      await owner.page.waitForTimeout(exp.sample_interval_ms);
+    }
+    expect(i2Finding).toBeNull();
+
+    // Inject sim-offline for 14 s: marker MUST exist and MUST NOT stay Live across 3 confirm samples.
     await clearFaults(cfg, ledger);
+    await owner.page.locator('[aria-label^="drone Drone 1,"]').waitFor({ timeout: 10_000 });
     await injectFault(cfg, ledger, { kind: 'sim-offline', seconds: 14 });
     const offlineAt = Date.now();
     await owner.page.waitForTimeout(13_000);
 
-    const obsAfter = await observeScreen(owner.page, 'owner');
-    const d1Marker = obsAfter.droneMarkers.find((m) => m.name === 'drone Drone 1');
-    if (d1Marker) {
-      expect(checkI1Freshness('telemetry', 'Drone 1', Date.now() - offlineAt, d1Marker.state, exp)).toBeNull();
+    let i1Finding = null;
+    for (let i = 0; i < exp.confirm_samples; i++) {
+      const obsAfter = await observeScreen(owner.page, 'owner');
+      const d1Marker = obsAfter.droneMarkers.find((m) => m.name === 'drone Drone 1');
+      expect(d1Marker, 'Expected drone Drone 1 marker to remain visible during sim-offline').toBeTruthy();
+      const f = checkI1Freshness('telemetry', 'Drone 1', Date.now() - offlineAt, d1Marker!.state, exp);
+      if (tracker.observe('i1:drone-1', f !== null)) i1Finding = f;
+      await owner.page.waitForTimeout(exp.sample_interval_ms);
     }
+    expect(i1Finding).toBeNull();
+  } finally {
+    await clearFaults(cfg, ledger).catch(() => undefined);
+    await owner.close();
+  }
+});
+
+test('video-stutter: 3 fps stream is marked Delayed or degraded, never Live', async ({ browser }) => {
+  const cfg = loadConfig();
+  const ledger = new Ledger();
+  await ensureStackReady(cfg, true);
+  await resetWorld(cfg, ledger);
+
+  const inc = await createIncidentWithInvite(cfg, 'Video Stutter Scenario');
+  await attachKitDrone(cfg, inc.incidentId, inc.ownerCookie, 'drone-1', 'Drone 1');
+
+  const owner = await createActor(browser, 'owner');
+  try {
+    await joinActor(owner, inc.responderLink, 'Asha', 'Fire');
+    const video = owner.page.locator('video[aria-label="Drone 1 video"]');
+    await video.waitFor({ timeout: 15_000 });
+
+    await injectFault(cfg, ledger, { kind: 'video-stutter', deviceId: 'drone-1' });
+    // Wait long enough for 3 s rolling FPS window to see 3 fps (< 10 fps => Delayed).
+    await owner.page.waitForTimeout(8_000);
+
+    const obs = await observeScreen(owner.page, 'owner');
+    const badge = obs.videoBadgeText ?? '';
+    expect(/\blive\b/i.test(badge), `Expected stuttered 3 fps video NOT to be Live, got: "${badge}"`).toBe(false);
   } finally {
     await clearFaults(cfg, ledger).catch(() => undefined);
     await owner.close();

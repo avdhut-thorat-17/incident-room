@@ -216,6 +216,7 @@ export async function runExplorer(joinUrl: string, outDir = path.resolve(process
     owner: await createActor(browser, 'owner'),
     firefighter: await createActor(browser, 'firefighter'),
     police: await createActor(browser, 'police'),
+    lateJoiner: await createActor(browser, 'lateJoiner'),
   };
 
   const actions: ExplorerAction[] = [];
