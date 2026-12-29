@@ -293,12 +293,12 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
       bodyObj.audienceIds = [msgTarget];
     }
     setSendStatus({ text, state: clientFlag === 'b01' ? 'sent' : 'pending' });
-    const postOnce = async () =>
+    const postOnce = async (idemKey: string) =>
       fetch(`/api/v1/incidents/${session.incident.id}/messages`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': key,
+          'Idempotency-Key': idemKey,
         },
         credentials: 'same-origin',
         body: JSON.stringify(bodyObj),
@@ -307,10 +307,10 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
     try {
       let res: Response;
       try {
-        res = await postOnce();
+        res = await postOnce(key);
       } catch {
-        // One idempotent retry using the exact same Idempotency-Key (§6.2).
-        res = await postOnce();
+        // b06: generates a fresh key on retry instead of reusing the original Idempotency-Key.
+        res = await postOnce(clientFlag === 'b06' ? crypto.randomUUID() : key);
       }
       if (clientFlag === 'b01') {
         return;
