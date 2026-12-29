@@ -54,6 +54,73 @@ type Hub struct {
 	dispatchers map[uuid.UUID]*dispatcher
 	closed      bool
 	wg          sync.WaitGroup
+
+	connMu sync.Mutex
+	conns  map[participantKey]*participantState
+}
+
+type participantKey struct {
+	incidentID    uuid.UUID
+	participantID uuid.UUID
+}
+
+type participantState struct {
+	mu    sync.Mutex
+	count int
+	refs  int
+}
+
+func (h *Hub) acquireParticipant(k participantKey) *participantState {
+	h.connMu.Lock()
+	defer h.connMu.Unlock()
+	ps, ok := h.conns[k]
+	if !ok {
+		ps = &participantState{}
+		h.conns[k] = ps
+	}
+	ps.refs++
+	return ps
+}
+
+func (h *Hub) releaseParticipant(k participantKey, ps *participantState) {
+	h.connMu.Lock()
+	ps.refs--
+	if ps.refs == 0 && ps.count == 0 {
+		delete(h.conns, k)
+	}
+	h.connMu.Unlock()
+}
+
+// markSocketConnected increments a participant's active socket count and invokes OnConnect
+// only on the 0 -> 1 transition, serialized per participant against overlapping disconnects.
+func (h *Hub) markSocketConnected(ctx context.Context, incidentID, participantID uuid.UUID) {
+	k := participantKey{incidentID: incidentID, participantID: participantID}
+	ps := h.acquireParticipant(k)
+	ps.mu.Lock()
+	ps.count++
+	first := ps.count == 1
+	if first && h.hooks.OnConnect != nil {
+		h.hooks.OnConnect(ctx, incidentID, participantID)
+	}
+	ps.mu.Unlock()
+	h.releaseParticipant(k, ps)
+}
+
+// markSocketDisconnected decrements a participant's active socket count and invokes OnDisconnect
+// only when that participant's last socket closes (1 -> 0 transition), serialized per participant.
+func (h *Hub) markSocketDisconnected(ctx context.Context, incidentID, participantID uuid.UUID, reason string) {
+	k := participantKey{incidentID: incidentID, participantID: participantID}
+	ps := h.acquireParticipant(k)
+	ps.mu.Lock()
+	if ps.count > 0 {
+		ps.count--
+	}
+	last := ps.count == 0
+	if last && h.hooks.OnDisconnect != nil {
+		h.hooks.OnDisconnect(ctx, incidentID, participantID, reason)
+	}
+	ps.mu.Unlock()
+	h.releaseParticipant(k, ps)
 }
 
 // NewHub constructs an in-memory realtime Hub.
@@ -78,6 +145,7 @@ func NewHub(opts HubOptions) *Hub {
 		durableCap:     durableCap,
 		disconnectIdle: idle,
 		dispatchers:    make(map[uuid.UUID]*dispatcher),
+		conns:          make(map[participantKey]*participantState),
 	}
 }
 

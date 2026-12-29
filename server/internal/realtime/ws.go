@@ -86,20 +86,15 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	<-jr.done
 
 	obs.Default.OpenSockets.Add(1)
+	h.markSocketConnected(ctx, sess.IncidentID, sess.ParticipantID)
 	defer func() {
 		obs.Default.OpenSockets.Add(-1)
 		select {
 		case d.leave <- sub:
 		case <-d.stop:
 		}
-		if h.hooks.OnDisconnect != nil {
-			h.hooks.OnDisconnect(context.Background(), sess.IncidentID, sess.ParticipantID, "connection_lost")
-		}
+		h.markSocketDisconnected(context.Background(), sess.IncidentID, sess.ParticipantID, "connection_lost")
 	}()
-
-	if h.hooks.OnConnect != nil {
-		h.hooks.OnConnect(ctx, sess.IncidentID, sess.ParticipantID)
-	}
 
 	writeErr := make(chan error, 1)
 	go func() {
