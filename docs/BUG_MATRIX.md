@@ -1,28 +1,55 @@
-# Live Bug Matrix Results (Gate G3)
+# Live Bug Matrix Results (Rerun After Oracle Upgrades)
 
-Generated on `2026-12-29` against the live **FlytBase starter kit** (`:4000/:8889`), Node **bridge** (`:8091`), **Incident Room Go API** (`:8080`), **Vite web app** (`:5173`), and **Google Chrome** (`channel: 'chrome'`).
+Executed on `2026-12-29` against the live **FlytBase starter kit** (`:4000/:8889`), Node **bridge** (`:8091`), **Incident Room Go API** (`:8080`), **Vite web app** (`:5173`), and **Google Chrome** (`channel: 'chrome'`).
 
-Every row ran the **entire 9-test Playwright suite** (`testing/run-matrix.sh`). `BUG` was passed **only** to `bin/api` and unset before launching Playwright — `testing/` never reads `BUG`, product source, or `/api/v1/client-flags` (Rule §0.4).
+Every row ran the **entire 11-test Playwright suite** (`testing/run-matrix.sh`) with `BUG` passed **only** to `bin/api` and unset before launching Playwright. `run-matrix.sh` also checks that port `8080` is free before starting each mode and aborts if `bin/api` exits early. `testing/` never reads `BUG`, product source, or `/api/v1/client-flags`.
 
-| Mode | Planted Bug (Level) | Verdict | Exact Failing Scenario / Invariant | Duration |
+## Healthy Runs (10 Consecutive)
+
+| Run | Verdict | Failed Tests | Duration | `join_to_picture_ms` |
 |---|---|---|---|---|
-| `healthy` | None (`BUG=""`) | **HEALTHY** | none (9/9 passed, 0 false alarms) | 55 s |
-| `b01` | Message shows "Sent" before server accepts (L1) | **CAUGHT** | `lost-ack.spec.ts` — `send-failure` (I7) | 70 s |
-| `b02` | Phone overlay covers order `Acknowledge` button (L1) | **CAUGHT** | `responsive-a11y.spec.ts` — `elementFromPoint` | 60 s |
-| `b03` | Drone marker shifted / wrong index slot (L2) | **CAUGHT** | `drone-switch.spec.ts` + `kit-smoke.spec.ts` (I4) | 57 s |
-| `b04` | Switching drones updates label, keeps Drone 1 video (L2) | **CAUGHT** | `drone-switch.spec.ts` (I3) | 48 s |
-| `b05` | Replayed telemetry stamped `ageMs = 0` on arrival (L2) | **CAUGHT** | `faults.spec.ts` (I1) | 51 s |
-| `b06` | Retry generates new `Idempotency-Key` (L3) | **CAUGHT** | `lost-ack.spec.ts` — `lost-ack` (I5) | 50 s |
-| `b07` | `GET /messages` skips `CanSee` on reload (L3) | **CAUGHT** | `private.spec.ts` (I6) | 50 s |
-| `b08` | Closed report attributes `message.sent` to wrong callsign (L3) | **CAUGHT** | `close.spec.ts` (I10) | 49 s |
+| 1 | HEALTHY | none | 95 s | 1430 |
+| 2 | HEALTHY | none | 115 s | 2653 |
+| 3 | HEALTHY | none | 98 s | 2885 |
+| 4 | HEALTHY | none | 167 s | 3398 |
+| 5 | HEALTHY | none | 101 s | 1433 |
+| 6 | HEALTHY | none | 97 s | 2997 |
+| 7 | HEALTHY | none | 108 s | 2986 |
+| 8 | HEALTHY | none | 87 s | 1645 |
+| 9 | HEALTHY | none | 84 s | 1359 |
+| 10 | HEALTHY | none | 83 s | 1369 |
 
-**Summary:** 8/8 planted bugs caught (100% recall), 0 false alarms on healthy (100% precision), every bug caught by its exact expected invariant with zero cross-noise. Total matrix run time: **8 m 21 s**, **0 LLM tokens ($0.00)**.
+**Summary:** 10/10 healthy runs passed (`0` failures, `0` false alarms). Duration range `83–167 s` (mean `103.5 s`). `join_to_picture_ms` range `1359–3398 ms` (median `2149 ms`, mean `2216 ms`).
 
-## Real Bugs Caught on the Healthy Build Before Planting `b01`–`b08`
-Running the suite live also caught **6 real defects** (recorded in [AGENT_LOG.md](AGENT_LOG.md)):
-1. Duplicate `context.tracing.start()` in `testing/lib/actors.ts`
-2. `403 Cross-origin request rejected` on `/api/v1/join` behind Vite dev proxy
-3. `POST /invites` response key mismatch (`link` vs `invite.token` / `invite.url`)
-4. `403` on non-browser Bearer-authenticated `GET /api/v1/ingest` WebSocket upgrade
-5. `App.tsx` didn't refresh `members` on WS `participant.joined` (breaking live DM dropdown)
-6. WCAG AA `color-contrast` failure on `bg-emerald-600` / `bg-sky-600` buttons (caught by `@axe-core/playwright`)
+## Planted Bugs (`b01`–`b08`) + Blind Holdouts (`h01`–`h02`)
+
+| Mode | Bug (Level) | Verdict | Exact Failing Scenario / Invariant | Duration |
+|---|---|---|---|---|
+| `b01` | Message shows "Sent" before server accepts (L1) | **CAUGHT** | `lost-ack.spec.ts` — `send-failure` (I7) | 95 s |
+| `b02` | Phone overlay covers order `Acknowledge` button (L1) | **CAUGHT** | `responsive-a11y.spec.ts` (`elementFromPoint`) | 88 s |
+| `b03` | Drone marker shifted / wrong index slot (L2) | **CAUGHT** | `drone-switch.spec.ts` + `kit-smoke.spec.ts` (I4) | 98 s |
+| `b04` | Switching drones updates label, keeps Drone 1 video (L2) | **CAUGHT** | `drone-switch.spec.ts` (I3) — **5/5 repeats caught** | 94 s |
+| `b05` | Replayed telemetry stamped `ageMs = 0` on arrival (L2) | **CAUGHT** | `faults.spec.ts` (I1) | 91 s |
+| `b06` | Retry generates new `Idempotency-Key` (L3) | **CAUGHT** | `lost-ack.spec.ts` — `lost-ack` (I5) | 102 s |
+| `b07` | `GET /messages` skips `CanSee` on reload (L3) | **CAUGHT** | `private.spec.ts` (I6) | 92 s |
+| `b08` | Closed report attributes `message.sent` to wrong callsign (L3) | **CAUGHT** | `close.spec.ts` (I10) | 101 s |
+| `h01` | Blind holdout: removed participant WS not closed (`bye`/`4003`) (L3) | **MISSED** | none (reported HEALTHY) | 167 s |
+| `h02` | Blind holdout: responder GPS marker omits local aging (L2) | **MISSED** | none (reported HEALTHY) | 124 s |
+
+**Summary:** 8 of 8 planted bugs caught (one full-suite run each, plus 5/5 repeats on `b04` with `ffmpeg` reference clips). The bugs and checks were designed together, so holdouts are the fairer test: **0 of 2 blind holdouts** (planted by a fresh agent with no access to `testing/`) were caught. Total matrix time: `17 m 45 s`, `0` LLM tokens (`$0.00`).
+
+### `b04` Repeat Check (5/5 Caught)
+With `testing/refs/1.gray..4.gray` (150 frames @ 5 fps per clip, generated by `ffmpeg`) and blank-keyframe variance filtering (`variance > 1`), `BUG=b04` was verified active (`client-flags: {"flag":"b04"}`) and `drone-switch.spec.ts --repeat-each=5` failed **5/5** times with the exact invariant:
+`{"invariant":"I3","summary":"Selected drone-2 but video shows drone-1","expected":"Video stream matching drone-2","observed":"Fingerprint matched drone-1"}`.
+
+### Explorer Run (Heuristic Fallback — `GEMINI_API_KEY` Unset)
+Executed `testing/explorer/run.ts` against a healthy build with all 4 actors (`owner`, `firefighter`, `police`, `lateJoiner`). Because `GEMINI_API_KEY` was not set in the environment, it fell back to `deterministic-adversarial-v1`:
+- Steps: `20`
+- Provider: `heuristic` (0 LLM tokens, `$0.00`)
+- Findings / false alarms: `0` / `0`
+
+## Real Defects Found on the Healthy Build
+Original healthy suite runs found **5 product/config defects and 1 test-harness bug** (logged in [AGENT_LOG.md](AGENT_LOG.md)):
+- *Test-harness bug:* Duplicate `context.tracing.start()` in `testing/lib/actors.ts`.
+- *Product/config defects (5):* `403` on `/api/v1/join` behind Vite proxy (`ALLOWED_ORIGINS` missing `:5173`); `POST /invites` response key mismatch (`link` vs `invite.token`/`invite.url`); `403` on non-browser Bearer `GET /api/v1/ingest` WS upgrade; `App.tsx` not refreshing `members` on WS `participant.joined`/`left`/`removed`; WCAG AA `color-contrast` failure on `bg-emerald-600`/`bg-sky-600` buttons.
+- *Additional defect caught when adding `viewer-offline.spec.ts`:* `web/src/realtime/client.ts` called `store.markServerFrame(Date.now())` inside `ws.onopen`, resetting the viewer-link freshness badge to `Live · 0 s` before any server frame arrived during a stalled reconnect.

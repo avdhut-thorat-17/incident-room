@@ -1,80 +1,65 @@
-# Incident Room — Design Document (FlytBase Hiring Assignment)
+# Incident Room — Design Document
 
-**Author:** Avdhut Thorat · **Date:** 29 Dec 2026 · **Repo:** `github.com/avdhut-thorat-17/incident-room` (private)
-
-> **Page 1 of 2**
+**Avdhut Thorat · FlytBase Hiring Assignment · 29 Dec 2026**
 
 ## 1. How I Structured the Build & Directed Agents
 
-I broke the build into small, gated phases with strict rules instead of handing over the whole problem in one prompt:
+I broke the assignment into gated phases with small commits instead of one large prompt:
 
-- **One branch and one conventional commit per step**, with tests and builds green before committing.
-- **Explicit phase gates:** stopped at every gate (`v0`–`v1.0` for the product, then `g1`–`g4` for the starter-kit bridge and testing system) to verify what was built before moving on.
-- **Checks committed strictly before bugs:** git history records oracles (`86fbe32`, `ecb7aae`, `be68ef1`), core invariants (`906e15c`), and all Level 1–3 Playwright scenarios (`9f28f94`) *before* any bug flag (`b01`–`b08`) was added.
-- **Key agent corrections I made (logged in `docs/AGENT_LOG.md`):**
-  1. **Wrong simulator assumption:** My initial `IMPLEMENTATION_GUIDE.md` assumed there was no simulator, so the agents built a custom Go simulator and LiveKit publishing. After re-reading the assignment PDF and starter-kit source, I pivoted to a small Node bridge (`bridge/`) forwarding the kit's `socket.io` topics and reused its `whep.ts` video player.
-  2. **Missing Part 2 testing system:** Initial phases treated unit and integration tests as done. Re-reading the PDF showed Part 2 requires testing the *running product* from the user's point of view with reproducible evidence and planted bugs.
-  3. **Dependency hygiene:** Caught `ws@8.23.4` and `@playwright/test@1.66.1` published inside a 14-day stability window; pinned `ws@8.23.2` and `@playwright/test@1.65.2`.
-  4. **6 real defects caught on the healthy build** once Playwright ran live (e.g., `GET /api/v1/ingest` blocked with `403` by browser `Origin` middleware; `App.tsx` not refreshing participants on WS `participant.joined`; WCAG AA `color-contrast` failure on primary buttons; Vite proxy `ALLOWED_ORIGINS` missing `:5173`).
+- **Phase gates:** Product built incrementally (`v0`–`v1.0`), then testing gates (`g1` bridge, `g2` harness and oracles, `g3` bug matrix, `g4` explorer). Each gate had to pass checks before moving on.
+- **Checks strictly before bugs:** Oracles, invariants, and all Level 1–3 Playwright specs were committed *before* any bug flag (`b01`–`b08`) was added. Blind holdouts (`h01`, `h02`) were later planted by a fresh agent with no access to `testing/`.
+- **Corrections I made to agents (logged in `docs/AGENT_LOG.md`):**
+  1. **Wrong simulator assumption:** The initial AI-drafted plan (`IMPLEMENTATION_GUIDE.md`) assumed no external simulator, so agents built a custom Go simulator and LiveKit publishing. After re-reading the assignment PDF and starter-kit source, I pivoted to a small Node `bridge/` subscribing to the kit's `socket.io` topics and reusing its `whep.ts` player.
+  2. **Missing Part 2 testing system:** Early phases treated unit and integration tests as complete. Re-reading the PDF clarified that Part 2 requires testing the *running product* from a user's viewpoint with reproducible evidence and switchable bugs.
+  3. **Real defects caught on healthy runs:** 5 product/config defects (`403` on `/join` behind Vite proxy; `POST /invites` response key mismatch; `403` on non-browser Bearer `GET /api/v1/ingest`; missing WS `participant.joined` member refresh freezing the DM dropdown; WCAG AA button `color-contrast` via axe) and 1 test-harness bug (duplicate `context.tracing.start()`). Tightening `viewer-offline.spec.ts` also caught `ws.onopen` prematurely setting `lastServerFrameAt` to `Live · 0 s` before any server frame arrived.
+  4. **Overnight clock drift:** After laptop sleep, the starter-kit container clock drifted ~83 min (`ageMs: 5013551`), causing the bridge to honestly mark every frame stale until container restart—real evidence for source-time freshness.
 
 ## 2. Product Architecture & Main Simplifications
 
-Incident Room is a shared live response room built around one rule: **never display live information without its freshness state**.
+Incident Room lets responders join a per-incident live map by link with no account. Core rule: **never display live information without showing its freshness state**.
 
-- **Go API (`server/`):** `chi/v5`, `pgx/v5`, `sqlc`, `goose`, PostGIS. Every query is scoped by `incident_id` derived from the verified `HttpOnly` session cookie. All durable changes flow through `eventlog.Append` (row-locked gapless `seq`, `Idempotency-Key`, SHA-256 hash chain) and a single `eventlog.CanSee` visibility predicate shared across live delivery, message reload, media, and review replay.
-- **Two-lane realtime hub (`server/internal/realtime`):** one dispatcher goroutine per incident. Durable events use a bounded queue (overflow closes with `4008` so the client resumes by `lastSeq`—never silently dropped). Ephemeral state (positions, presence, drone telemetry) uses latest-wins maps and throttles to `0.2 Hz` in low-bandwidth mode.
-- **Starter-kit bridge (`bridge/`):** connects `socket.io-client@4.8.4` to `localhost:4000` (`auth: {"org-id":"flytbase"}`) with manual reconnect after server kick or refused handshake, then forwards `drone-sim/1` frames to `/api/v1/ingest`. Handles all three kit freshness traps: source-time `ageMs` (never arrival time), dropping older jittered timestamps, and marking timestamp-less `battery`/`attitude`/`flight_status` stale until a heartbeat `< 3 s` arrives.
-- **React 19 + TS strict PWA (`web/`):** lazy-loads MapLibre GL JS (join chunk `71.5 kB` gzipped), moves `site.geojson` to `18.5613, 73.6944`, plays the kit's MediaMTX WHEP streams via `whep.ts`, and marks `< 10 fps` over 3 s as `Delayed` (`video-stutter` runs at 3 fps) and `> 5 s` without frames as `Stale`.
-- **Main simplifications:** name-and-org join via `#fragment` invite token (no accounts/SSO; token stays out of server logs/`Referer`); single-instance in-memory dispatcher (documented Valkey scale path); localhost + `390×844` mobile viewport testing instead of VM deployment; unauthenticated kit MediaMTX video (saved WHEP URL remains reachable after close—recorded limitation); `sim/` and LiveKit retained from v1.0 for reference.
-
----
-
-> **Page 2 of 2**
+- **Go API (`server/`):** `chi/v5`, `pgx/v5`, `sqlc`, `goose`, PostGIS 17. Every query scopes by `incident_id` from the verified `HttpOnly` session cookie. Durable changes flow through `eventlog.Append` (row-locked gapless `seq`, `Idempotency-Key`, SHA-256 hash chain). One predicate—`eventlog.CanSee`—gates live delivery, reload, media, and replay.
+- **Two-lane realtime hub:** One dispatcher goroutine per incident. Durable events queue up to 1024 (overflow closes with `4008` so clients resume by `lastSeq`). Ephemeral state (positions, presence, drone telemetry) uses latest-wins maps and throttles to `0.2 Hz` in low-bandwidth mode.
+- **Starter-kit bridge (`bridge/`):** Connects `socket.io-client` to `localhost:4000` with manual reconnect and forwards `drone-sim/1` frames to `/api/v1/ingest`. Handles all three kit freshness traps: source-time `ageMs`, dropping older jittered readings, and keeping timestamp-less `battery`/`attitude`/`flight_status` stale until a heartbeat `< 3 s` arrives.
+- **React 19 PWA (`web/`):** Strict TypeScript, Tailwind 4, Zustand, lazy-loaded MapLibre GL JS (join chunk `71.6 kB` gzipped), IndexedDB offline cache wiped on close/removal. Site layer moved to `18.5613, 73.6944`. Reuses kit `whep.ts`; marks `< 10 fps` over 3 s as `Delayed` (`video-stutter` runs at 3 fps) and `> 5 s` without frames as `Stale`.
+- **Main simplifications:** Name+org join via `#fragment` invite token (no accounts/SSO; token stays out of logs/`Referer`); single-instance in-memory dispatcher (documented Valkey scale path); localhost + `390×844` mobile viewports instead of VM deployment; unauthenticated kit MediaMTX WHEP (URL remains reachable after close); `sim/` and LiveKit kept from v1.0 for reference.
 
 ## 3. Testing System Architecture & Correctness Oracles
 
-**Core principle:** *Agents explore, deterministic code judges.* The `testing/` package is completely standalone—zero imports from product code, and it **never** reads `BUG`, product source, or `/api/v1/client-flags`.
+**Principle:** *Agents explore, deterministic code judges.* `testing/` imports zero product code and **never** reads `BUG`, product source, or `/api/v1/client-flags`.
 
-```
-[Actors: owner, firefighter (390×844), police, lateJoiner] ──actions──► [Running Product + Starter Kit]
-              │                                                                     │
-       [Action Ledger]                                                [DOM/ARIA Observe + WS/HTTP]
-              └──────────────► [Invariant Engine I1–I11] ◄── [Kit /api/control/state + Video Oracle]
-                                       │
-                              [HTML/JSON Report + Traces]   ◄── [Explorer (Gemini) + 2× No-LLM Replay]
-```
+- **Actors & isolation:** Playwright drives Chrome across `owner`, `firefighter` (`390×844`), `police`, and `lateJoiner`. `resetWorld()` resets the starter kit before each scenario and throws `INCONCLUSIVE` on unreachable preconditions so infra faults aren't blamed on the product.
+- **Three independent truths:** (1) Starter kit `GET :4000/api/control/state`; (2) `ffmpeg` reference clips (`testing/refs/1.gray..4.gray`, 150 frames @ 5 fps, `32×18` luminance Pearson correlation, majority vote, skipping blank keyframes with `variance <= 1`, cross-clip max corr `0.773–0.886`); and (3) action ledger (`{time, actor, action, args}`).
+- **Map & link oracles:** `window.__map.unproject` checks rendered marker centers within `30 m` of truth from the last `3 s`. `controlLink()` uses `page.routeWebSocket` to queue downstream frames during silent TCP stalls and flush on resume (`viewer-offline.spec.ts`). `route.fetch()` + `route.abort('connectionreset')` simulates lost HTTP ACKs after server commit.
+- **Confirmation & evidence:** `ConfirmTracker` debounces violations across 3 consecutive 500 ms samples (`faults.spec.ts`) with `2 s` grace. Every failure keeps Playwright trace, screenshots, and repro steps.
+- **Explorer (`testing/explorer/`):** Uses compact ARIA snapshots across all 4 actors, Gemini `gemini-2.5-flash` free tier when `GEMINI_API_KEY` is set, and deterministic heuristic fallback otherwise. Findings replay **twice without an LLM** and are reported only if reproduced.
 
-- **Three independent sources of truth:** (1) Starter kit `GET :4000/api/control/state` (immune to socket faults), (2) Live video fingerprint (`32×18` luminance normalized Pearson correlation, majority vote, `> 5 s` freeze detector), and (3) Action ledger (`{time, actor, action, args}`).
-- **Map oracle:** reads where center-anchored markers *actually render on screen* using `window.__map.unproject`, checked against truth samples from the last `3 s` within `30 m`.
-- **Per-actor fault injection:** `page.routeWebSocket` queues frames during silent TCP stalls and flushes on resume (never drops live TCP frames); `route.fetch()` + `route.abort('connectionreset')` simulates lost HTTP ACKs after server commit.
-- **Blind Explorer Agent (`testing/explorer/`):** uses ARIA snapshots + **Google Gemini `gemini-2.5-flash` free tier** (plain `fetch`, with OpenAI-compatible and `$0` heuristic fallbacks). Every violation is saved as `actions.json` and **replayed twice with no LLM**; reported only if it reproduces both times.
+## 4. Test Levels & Categories
 
-## 4. Test Levels, Categories & Honest Coverage
-
-| Level | Covered (Executed Live) | Not Yet Covered / Deferred |
+| Level | Covered & Executed Live | Not Yet Covered |
 |---|---|---|
-| **L1** | Functional UI (I7), End-to-end join→message→ack→close→review, Responsive `390×844` (`elementFromPoint` occlusion) | Automated screenshot overlap/visual judge agent |
-| **L2** | API vs. screen, Map & geospatial (I4 `unproject`), Video & media (I2 freeze, I3 clip switch), Telemetry (I1 source-time age) | Precomputed `ffmpeg` clip-ID refs (`ffmpeg` not installed locally; `drone-switch` compares live frames cross-drone) |
-| **L3** | Multi-user realtime (I5, I8), State/reload persistence (I6), Network/recovery (`lost-ack`, `sim-offline`, `video-freeze`), Accessibility (`@axe-core/playwright`), Security/permissions (I6, I9), Audit/history (I10), Runtime health (I11) | 10-min/20-reconnect soak test; live k6 100-socket run (in-process 100-sub test passes); `video-stutter` 3 fps live scenario |
+| **L1** | Functional UI (I7), E2E join→message→ack→close→review, Responsive `390×844` (`elementFromPoint` occlusion) | Advisory screenshot overlap judge |
+| **L2** | API vs. screen, Map/geospatial (I4 `unproject`), Video (I2 freeze/drop, I3 `ffmpeg` clip refs, `video-stutter` 3 fps, `join_to_picture_ms`), Telemetry (I1 source-time age) | Responder GPS local-aging check (missed `h02`); `battery`/geofence/jitter specs |
+| **L3** | Multi-user realtime (I5, I8), Reload persistence (I6), Network recovery (`lost-ack`, `viewer-offline` stall/flush, `sim-offline`, `video-freeze`), Accessibility (`@axe-core/playwright`), Security (I6, I9 close), Audit (I10), Runtime health (I11) | Mid-session participant removal WS check (missed `h01`); 10-min soak; live k6 100-socket run |
 
-## 5. Planted Bugs & Verified Live Matrix (`docs/BUG_MATRIX.md`)
+## 5. Results: Healthy Runs, Planted Bugs, Blind Holdouts & Explorer
 
-Each row ran the **entire 9-test Playwright suite** against `bin/api` with only `BUG` set (unset for Playwright).
+- **10 consecutive healthy runs:** **10/10 HEALTHY**, zero false alarms (`83–167 s`, mean `103.5 s`). `join_to_picture_ms`: `1.36–3.40 s` (median `2.15 s`, mean `2.22 s`).
+- **Planted bugs (`b01`–`b08`, full 11-test suite each):** **8 of 8 planted bugs caught, one run each.** The bugs and checks were designed together, so holdouts are the fairer test.
+  - `b01` false "Sent" (L1) → `lost-ack` (I7, 95 s) · `b02` phone overlay (L1) → `responsive-a11y` (88 s) · `b03` wrong marker slot (L2) → `drone-switch`+`kit-smoke` (I4, 98 s) · `b04` label-only drone switch (L2) → `drone-switch` (I3, 94 s; **5/5 repeats caught** matching `drone-1` under `Drone 2`) · `b05` `ageMs=0` replay (L2) → `faults` (I1, 91 s) · `b06` new `Idempotency-Key` (L3) → `lost-ack` (I5, 102 s) · `b07` `GET /messages` skips `CanSee` (L3) → `private` (I6, 92 s) · `b08` wrong report author (L3) → `close` (I10, 101 s).
+- **Blind holdouts (`h01`, `h02`, planted by a fresh agent with no `testing/` access):** **0 of 2 caught.**
+  - `h01` (MISSED, 167 s): `RemoveParticipant` revokes DB sessions/HTTP, but skips closing the removed user's already-open WebSocket (`bye`/`4003`). No test removes a participant mid-session.
+  - `h02` (MISSED, 124 s): responder GPS markers omit local aging after updates pause. `I1` checks drone telemetry under `sim-offline`, not responder GPS.
+- **Explorer run (`GEMINI_API_KEY` unset):** ran `heuristic` fallback (`deterministic-adversarial-v1`), **20 steps**, **0 LLM tokens ($0.00)**, **0 findings**, **0 false alarms**. No keyed Gemini run was executed yet.
 
-| Mode | Bug (Level) | Verdict | Caught By | Time |
-|---|---|---|---|---|
-| `healthy` (×3) | None (3 consecutive runs) | **HEALTHY** | none (9/9 passed: `57s`, `55s`, `58s`) | ~57 s |
-| `b01` | Shows "Sent" before server accepts (L1) | **CAUGHT** | `lost-ack.spec.ts` (I7) | 70 s |
-| `b02` | Phone overlay covers `Acknowledge` (L1) | **CAUGHT** | `responsive-a11y.spec.ts` (`elementFromPoint`) | 60 s |
-| `b03` | Drone marker shifted / wrong slot (L2) | **CAUGHT** | `drone-switch.spec.ts` + `kit-smoke.spec.ts` (I4) | 57 s |
-| `b04` | Switch drones updates label, keeps Drone 1 video (L2) | **CAUGHT** | `drone-switch.spec.ts` (I3) | 48 s |
-| `b05` | Replayed telemetry stamped `ageMs = 0` (L2) | **CAUGHT** | `faults.spec.ts` (I1) | 51 s |
-| `b06` | Retry generates new `Idempotency-Key` (L3) | **CAUGHT** | `lost-ack.spec.ts` (I5) | 50 s |
-| `b07` | `GET /messages` skips `CanSee` on reload (L3) | **CAUGHT** | `private.spec.ts` (I6) | 50 s |
-| `b08` | Closed report names wrong author (L3) | **CAUGHT** | `close.spec.ts` (I10) | 49 s |
+## 6. Where My Tester Was Weak
 
-## 6. Cost, Flakiness, Tools & Next Two Weeks
+1. **Drone-switch correlation flaw (`b04`):** The first check only flagged if two live frames correlated above `0.96` (timing-dependent; could miss swapped streams). I installed `ffmpeg`, built `refs/1.gray..4.gray` (150 frames @ 5 fps), switched to majority-vote `identifyClip` with blank-keyframe skipping (`variance > 1`), and verified **5/5** caught.
+2. **Silent `if` guards (`faults.spec.ts`):** `if (frozen)` and `if (d1Marker)` could pass having checked nothing. Removing them revealed that `video-freeze` drops the MediaMTX path and the app switches to `Video disconnected` in ~4 s. Updated preconditions now fail unless the stream actually freezes or drops (`frozen || streamDropped`), and added live `video-stutter` (3 fps).
+3. **Blind holdout gaps (`h01`, `h02`) & stale API port:** A leftover `bin/api` PID silently served healthy responses during the first `b04` 5× attempt; `run-matrix.sh` now aborts if `:8080` is busy or `API_PID` exits early.
 
-- **Cost & flakiness:** Core 9-test suite uses **0 LLM tokens ($0.00)** and runs in ~57 s (`workers: 1` avoids global fault collisions; `retries: 1` flags pass-on-rerun as flaky rather than hiding it). `ConfirmTracker` debounces violations across 3 consecutive 500 ms samples with 2 s grace. Explorer caps at 20–40 steps on Gemini's free tier and confirms via 2× no-LLM replay.
-- **Tools & models:** Go 1.26, React 19, TypeScript 6, Vite 8, Tailwind 4, MapLibre GL, PostGIS 17, Docker Compose, Node 23, `socket.io-client`, FlytBase starter kit (`whep.ts`, MediaMTX), Playwright 1.65 (`channel: 'chrome'`), `@axe-core/playwright`, Antigravity coding agent, Gemini `gemini-2.5-flash` (explorer config).
-- **Next two weeks:** (1) Run a **blind holdout bug session** (`h01`/`h02`) in a fresh agent context with zero `testing/` access; (2) install `ffmpeg` to generate static `refs/*.gray` clip fingerprints and add a live `video-stutter` 3 fps + `battery` + `zone` scenario; (3) run a 10-minute/20-reconnect soak test and live k6 100-socket fan-out run; (4) add authenticated video proxying so WHEP URLs revoke on incident close, and run a multi-instance Valkey bus spike.
+## 7. Cost, Flakiness, Tools & Next Two Weeks
+
+- **Cost & flakiness:** Full 11-test suite uses **0 LLM tokens ($0.00)**, `workers: 1` prevents global fault collisions, `ConfirmTracker` debounces 3 samples, `retries: 0` in matrix (`retries: 1` configured for CI flake detection).
+- **Tools & models:** Go 1.26, `chi/v5`, `pgx/v5`, `sqlc`, `goose`, PostGIS 17, React 19, TypeScript 6, Vite 8, Tailwind 4, MapLibre GL JS, Node 23, `socket.io-client`, FlytBase starter kit (`whep.ts`, MediaMTX), Playwright (Chrome), `@axe-core/playwright`, `ffmpeg`, Antigravity coding agent; Gemini `gemini-2.5-flash` configured for explorer.
+- **Next two weeks:** (1) Close holdout gaps with mid-session participant removal WS tests (`h01`) and responder GPS local-aging tests (`h02`), then run a fresh holdout pair; (2) run the explorer with a real `GEMINI_API_KEY` and record tokens/findings/false alarms; (3) run a 10-min/20-reconnect soak test and live k6 100-socket fan-out; (4) proxy WHEP video behind session auth and test a Valkey bus for multi-instance failover.
