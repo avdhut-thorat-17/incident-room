@@ -4,7 +4,7 @@ import { DroneCard, type DroneTelemetrySnapshot, type FieldDescriptor } from '..
 import { IncidentHeader } from '../features/incident/IncidentHeader';
 import { LocationControls } from '../features/location/LocationControls';
 import { usePositionSharing, type PositionUpdate } from '../features/location/usePositionSharing';
-import { PresenceList, type PresenceMember } from '../features/presence/PresenceList';
+import { PresenceList, mergeMembers, type PresenceMember } from '../features/presence/PresenceList';
 import { WhepDroneVideo } from '../features/video/WhepDroneVideo';
 import { ViewerLinkBanner } from '../freshness/ViewerLinkBanner';
 import { effective, evaluate } from '../freshness/freshness';
@@ -197,7 +197,8 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { participants?: PresenceMember[] } | null) => {
         if (!cancelled && data && Array.isArray(data.participants)) {
-          setMembers(data.participants);
+          const next = data.participants;
+          setMembers((prev) => mergeMembers(prev, next));
         }
       })
       .catch(() => undefined);

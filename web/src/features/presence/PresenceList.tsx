@@ -14,6 +14,24 @@ export interface PresenceMember {
   lastSeenAgeMs?: number | null;
 }
 
+/**
+ * Merges a refreshed participant list without letting a missing "online" field
+ * overwrite an already-known presence state.
+ */
+export function mergeMembers(prev: PresenceMember[], next: PresenceMember[]): PresenceMember[] {
+  const prevById = new Map(prev.map((m) => [m.id, m]));
+  return next.map((m) => {
+    const existing = prevById.get(m.id);
+    if (!existing) return m;
+    return {
+      ...m,
+      online: typeof m.online === 'boolean' ? m.online : existing.online,
+      hidden: typeof m.hidden === 'boolean' ? m.hidden : existing.hidden,
+      lastSeenAgeMs: m.lastSeenAgeMs !== undefined ? m.lastSeenAgeMs : existing.lastSeenAgeMs,
+    };
+  });
+}
+
 interface PresenceListProps {
   members: PresenceMember[];
   viewerLink: Fresh;
@@ -35,6 +53,9 @@ export function PresenceList({ members, viewerLink }: PresenceListProps) {
           freshState = 'unavailable';
         } else if (m.leftAt) {
           statusText = 'Left';
+          freshState = 'unavailable';
+        } else if (typeof m.online !== 'boolean') {
+          statusText = 'Status unknown';
           freshState = 'unavailable';
         } else if (m.online) {
           statusText = m.hidden ? 'App in background' : 'Connected';
