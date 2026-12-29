@@ -26,7 +26,8 @@ func TestParticipantManagement(t *testing.T) {
 	}
 	var listed struct {
 		Participants []struct {
-			ID string `json:"id"`
+			ID     string `json:"id"`
+			Online *bool  `json:"online"`
 		} `json:"participants"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
@@ -34,6 +35,11 @@ func TestParticipantManagement(t *testing.T) {
 	}
 	if len(listed.Participants) != 3 {
 		t.Fatalf("expected 3 participants on A, got %d", len(listed.Participants))
+	}
+	for _, p := range listed.Participants {
+		if p.Online == nil {
+			t.Fatalf("participant %s missing required \"online\" field in GET /participants", p.ID)
+		}
 	}
 
 	// Non-owner cannot remove or change roles -> 403.

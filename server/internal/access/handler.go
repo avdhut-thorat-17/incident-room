@@ -25,6 +25,7 @@ type Options struct {
 	SessionTTL    time.Duration
 	OnEvent       func(incidentID uuid.UUID)
 	OnDisconnect  func(incidentID, participantID uuid.UUID, reason string)
+	OnlineList    func(incidentID uuid.UUID) []uuid.UUID
 }
 
 // Handler serves incident access endpoints.
@@ -37,6 +38,7 @@ type Handler struct {
 	sessionTTL    time.Duration
 	onEvent       func(incidentID uuid.UUID)
 	onDisconnect  func(incidentID, participantID uuid.UUID, reason string)
+	onlineList    func(incidentID uuid.UUID) []uuid.UUID
 }
 
 // NewHandler constructs an access Handler.
@@ -58,6 +60,7 @@ func NewHandler(opts Options) *Handler {
 		sessionTTL:    ttl,
 		onEvent:       opts.OnEvent,
 		onDisconnect:  opts.OnDisconnect,
+		onlineList:    opts.OnlineList,
 	}
 }
 
@@ -130,6 +133,7 @@ type participantDTO struct {
 	JoinedAt    time.Time  `json:"joinedAt"`
 	LeftAt      *time.Time `json:"leftAt,omitempty"`
 	RemovedAt   *time.Time `json:"removedAt,omitempty"`
+	Online      *bool      `json:"online,omitempty"`
 }
 
 type createIncidentResponse struct {

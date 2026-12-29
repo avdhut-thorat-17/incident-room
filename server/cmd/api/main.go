@@ -194,6 +194,7 @@ func main() {
 			CookieSecure:  cfg.CookieSecure,
 			SessionTTL:    cfg.SessionTTL,
 			OnEvent:       hub.Notify,
+			OnlineList:    hub.OnlineParticipants,
 			OnDisconnect: func(incidentID, participantID uuid.UUID, reason string) {
 				hub.DisconnectParticipant(incidentID, participantID, reason, realtime.CloseRemovedOrRevoked)
 			},

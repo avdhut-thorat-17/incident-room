@@ -31,9 +31,19 @@ func (h *Handler) ListParticipants(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	onlineSet := make(map[string]bool)
+	if h.onlineList != nil {
+		for _, id := range h.onlineList(sess.IncidentID) {
+			onlineSet[id.String()] = true
+		}
+	}
+
 	out := make([]participantDTO, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toParticipantDTO(row))
+		dto := toParticipantDTO(row)
+		isOnline := onlineSet[dto.ID]
+		dto.Online = &isOnline
+		out = append(out, dto)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"participants": out})
 }
