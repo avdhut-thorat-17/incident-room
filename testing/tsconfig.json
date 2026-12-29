@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["lib/**/*.ts", "scenarios/**/*.ts", "playwright.config.ts"]
+  "include": ["lib/**/*.ts", "scenarios/**/*.ts", "explorer/**/*.ts", "playwright.config.ts"]
 }
