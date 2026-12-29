@@ -33,9 +33,14 @@ test('drone-switch: reference-clip fingerprint matches selected drone (I3) and m
       const video = owner.page.locator(`video[aria-label="${label} video"]`);
       await video.waitFor({ timeout: 15_000 });
       const sigs: number[][] = [];
-      for (let i = 0; i < 30 && sigs.length < 5; i++) {
+      for (let i = 0; i < 40 && sigs.length < 5; i++) {
         const s = await sampleVideoSignature(video);
-        if (s) sigs.push(s);
+        if (s) {
+          const mean = s.reduce((a, b) => a + b, 0) / s.length;
+          const variance = s.reduce((a, b) => a + (b - mean) ** 2, 0) / s.length;
+          // Skip blank/black initial keyframes before first real decoded frame renders.
+          if (variance > 1) sigs.push(s);
+        }
         await owner.page.waitForTimeout(350);
       }
       expect(sigs.length, `Could not capture 5 decoded frames for ${label}`).toBe(5);

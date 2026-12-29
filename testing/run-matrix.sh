@@ -25,11 +25,20 @@ run_one() {
   echo ""
   echo "=== Running suite for mode: ${MODE} ==="
 
+  if curl -sf http://127.0.0.1:8080/readyz >/dev/null 2>&1; then
+    echo "ERROR: port 8080 already has a server responding to /readyz before launching ${MODE}" >&2
+    exit 1
+  fi
+
   sh -c 'set -a && . ./.env && set +a && export SIM_URL=http://127.0.0.1:8091 && export INGEST_WS_URL=ws://127.0.0.1:8080/api/v1/ingest && export ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:8088,http://localhost:8080 && export BUG="'"$BUG_VAL"'" && exec ./bin/api' >/tmp/ir_matrix_api.log 2>&1 &
   API_PID=$!
 
   i=0
   until curl -sf http://127.0.0.1:8080/readyz >/dev/null 2>&1; do
+    if ! kill -0 "$API_PID" 2>/dev/null; then
+      echo "| ${MODE} | INCONCLUSIVE | API exited early (port busy?) | - |" >> "$SUMMARY"
+      return
+    fi
     i=$((i + 1))
     if [ "$i" -ge 30 ]; then
       kill "$API_PID" 2>/dev/null || true
