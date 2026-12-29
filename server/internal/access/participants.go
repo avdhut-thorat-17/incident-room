@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 )
@@ -185,7 +186,7 @@ func (h *Handler) RemoveParticipant(w http.ResponseWriter, r *http.Request) {
 	if h.onEvent != nil {
 		h.onEvent(sess.IncidentID)
 	}
-	if h.onDisconnect != nil {
+	if !config.BugActive("h01") && h.onDisconnect != nil {
 		h.onDisconnect(sess.IncidentID, targetID, "removed")
 	}
 

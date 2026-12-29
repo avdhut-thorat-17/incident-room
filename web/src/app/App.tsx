@@ -247,7 +247,7 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
         accuracyM = d.accuracyM;
         headingDeg = d.headingDeg;
         source = d.source ?? 'gps';
-        ageMs = eph.ageMs + Math.max(0, now - eph.receivedAt);
+        ageMs = clientFlag === 'h02' ? eph.ageMs : eph.ageMs + Math.max(0, now - eph.receivedAt);
       }
     } else if (seed) {
       lat = seed.data.lat;
@@ -255,7 +255,7 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
       accuracyM = seed.data.accuracyM;
       headingDeg = seed.data.headingDeg;
       source = seed.data.source;
-      ageMs = seed.data.ageMs + Math.max(0, now - seed.at);
+      ageMs = clientFlag === 'h02' ? seed.data.ageMs : seed.data.ageMs + Math.max(0, now - seed.at);
     }
 
     if (lat === undefined || lon === undefined) continue;
