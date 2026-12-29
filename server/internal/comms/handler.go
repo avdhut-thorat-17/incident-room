@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/avdhut-thorat-17/incident-room/server/internal/access"
+	"github.com/avdhut-thorat-17/incident-room/server/internal/config"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/db"
 	"github.com/avdhut-thorat-17/incident-room/server/internal/eventlog"
 )
@@ -333,7 +334,7 @@ func (h *Handler) ListMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]eventlog.Event, 0)
 	for _, ev := range evs {
-		if (ev.Type == "message.sent" || ev.Type == "alert.raised") && eventlog.CanSee(ev, sess.ParticipantID) {
+		if (ev.Type == "message.sent" || ev.Type == "alert.raised") && (config.BugActive("b07") || eventlog.CanSee(ev, sess.ParticipantID)) {
 			out = append(out, ev)
 		}
 	}
