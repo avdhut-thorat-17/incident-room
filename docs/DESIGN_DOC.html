@@ -2,225 +2,255 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Incident Room — Design Document</title>
+<title>Incident Room: design document</title>
 <style>
-  @page { size: A4; margin: 8mm 9.5mm; }
+  @page { size: A4; margin: 12mm 14mm 11mm 14mm; }
   * { box-sizing: border-box; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; margin: 0; font-size: 7.4pt; line-height: 1.24; }
+  body {
+    font-family: "Liberation Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #000000;
+    margin: 0;
+    font-size: 8.25pt;
+    line-height: 1.30;
+    background: #ffffff;
+  }
   .page { width: 100%; }
   .page-break { page-break-after: always; break-after: page; }
-  header { border-bottom: 1.8px solid #0f172a; padding-bottom: 3px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: baseline; }
-  h1 { font-size: 12.6pt; margin: 0; color: #0f172a; letter-spacing: -0.01em; }
-  .meta { font-size: 7pt; color: #475569; }
-  h2 { font-size: 8.7pt; margin: 5.5px 0 2px; color: #0f172a; border-left: 2.8px solid #0284c7; padding-left: 5px; }
-  p { margin: 0 0 2.5px; }
-  ul, ol { margin: 1px 0 2.5px 13px; padding: 0; }
-  li { margin-bottom: 1.4px; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 6.65pt; background: #f1f5f9; padding: 0 1.5px; border-radius: 2px; }
-  table { width: 100%; border-collapse: collapse; margin: 2px 0 3.5px; font-size: 6.8pt; }
-  th, td { border: 1px solid #cbd5e1; padding: 2px 4px; text-align: left; vertical-align: top; }
-  th { background: #e2e8f0; font-weight: 700; }
-  .ok { color: #047857; font-weight: 700; }
-  .caught { color: #0369a1; font-weight: 700; }
-  .missed { color: #b45309; font-weight: 700; }
-  .diagram { border: 1px solid #cbd5e1; border-radius: 5px; background: #f8fafc; padding: 5px 6px; margin: 3px 0 4px; }
-  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2.5px 0 4px; }
-  .kpi { border: 1px solid #cbd5e1; border-radius: 4px; padding: 2.5px 6px; background: #f8fafc; }
-  .kpi .v { font-size: 9.8pt; font-weight: 800; color: #0f172a; }
-  .kpi .l { font-size: 6pt; color: #475569; text-transform: uppercase; letter-spacing: .03em; }
-  .inv-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 3px 5px; margin: 2px 0 3px; font-size: 6.65pt; line-height: 1.28; }
-  .callout { border-left: 2.8px solid #d97706; background: #fffbeb; padding: 3px 6px; margin: 3px 0 4px; font-size: 7.15pt; }
-  .footer { margin-top: 3.5px; font-size: 6.4pt; color: #64748b; display: flex; justify-content: space-between; border-top: 1px solid #e2e8f0; padding-top: 2px; }
+  h1 {
+    font-size: 16pt;
+    font-weight: 700;
+    margin: 0 0 1.5px 0;
+    letter-spacing: -0.015em;
+  }
+  .subtitle {
+    font-size: 8.8pt;
+    color: #222222;
+    margin: 0 0 8px 0;
+  }
+  h2 {
+    font-size: 9.9pt;
+    font-weight: 700;
+    margin: 7.5px 0 2.5px 0;
+  }
+  p { margin: 0 0 4px 0; }
+  ul {
+    margin: 1.5px 0 4.5px 15px;
+    padding: 0;
+  }
+  li { margin-bottom: 1.7px; }
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 7.7pt;
+  }
+  .diagram {
+    margin: 6px 0 7px 0;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 4px 0 6px 0;
+    font-size: 7.7pt;
+    line-height: 1.25;
+  }
+  th, td {
+    border: 0.75pt solid #555555;
+    padding: 2.6px 5px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #e6e6e6;
+    font-weight: 700;
+  }
+  table.inv td {
+    padding: 2px 5px;
+    font-size: 7.6pt;
+  }
 </style>
 </head>
 <body>
 
 <section class="page page-break">
-  <header>
-    <h1>Incident Room — Design Document</h1>
-    <div class="meta">Avdhut Thorat · FlytBase Hiring Assignment</div>
-  </header>
+  <h1>Incident Room: design document</h1>
+  <p class="subtitle">Avdhut Thorat, FlytBase hiring assignment</p>
 
-  <div class="kpi-row">
-    <div class="kpi"><div class="v">10 / 10</div><div class="l">Healthy Runs (0 Flakes)</div></div>
-    <div class="kpi"><div class="v">8 / 8</div><div class="l">Planted Bugs (b04 5/5)</div></div>
-    <div class="kpi"><div class="v">0 / 2</div><div class="l">Blind Holdouts Caught</div></div>
-    <div class="kpi"><div class="v">2.15 s</div><div class="l">Median Join-to-Pic (Local)</div></div>
-  </div>
-
-  <h2>1. How I Structured the Build &amp; Directed Agents</h2>
-  <p>I broke the project into small, gated steps with one conventional commit per step rather than handing over the whole problem in one prompt:</p>
+  <h2>1. How I built it</h2>
+  <p>I did not hand the agent the whole problem at once. I split the work into small steps with one commit each, and checked each stage before moving on. The product came first (tags v0 to v1.0). Testing followed in four stages: connecting to the starter kit (g1), the test harness (g2), planted bugs (g3) and an explorer agent (g4).</p>
+  <p>The first test suite was committed before bugs b01 to b08. After a review of that suite I strengthened it with an offline-viewer test, reference video clips, a stutter check and repeat sampling. A fresh agent with no access to <span class="mono">testing/</span> then planted two hidden bugs, h01 and h02. First blind run: 0 of 2. After adding two general checks (without reading the bug flags or naming h01 or h02), I fixed the real presence bugs they exposed and reran everything on commit <span class="mono">fa21ab1</span>.</p>
+  <p>What I had to correct (full log in <span class="mono">docs/AGENT_LOG.md</span>):</p>
   <ul>
-    <li><strong>Incremental gates:</strong> Product built first (<code>v0</code>–<code>v1.0</code>), followed by testing gates (<code>g1</code> starter-kit bridge, <code>g2</code> standalone harness and oracles, <code>g3</code> bug matrix, <code>g4</code> explorer and replay).</li>
-    <li><strong>Order of checks vs. bugs:</strong> The <em>first</em> Playwright suite and oracles were committed before adding <code>b01</code>–<code>b08</code>. After auditing that suite, I strengthened it (adding the offline-viewer test, <code>ffmpeg</code> reference clips, the 3 fps stutter check, and 3-sample confirmation) and <em>then</em> had a fresh agent with no access to <code>testing/</code> plant blind holdouts <code>h01</code> and <code>h02</code>.</li>
-    <li><strong>Corrections I made along the way (full log in <code>docs/AGENT_LOG.md</code>):</strong>
-      <ol>
-        <li><em>Pivoting to the starter kit:</em> My early AI-drafted plan missed the existing simulator, so initial phases built a standalone Go simulator and LiveKit pipeline. After reading the kit's source, I replaced that path with a thin Node <code>bridge/</code> on its socket stream and reused its <code>whep.ts</code> player.</li>
-        <li><em>Building a real user-level harness:</em> Early phases stopped at unit and integration tests. Re-reading the assignment made clear that Part 2 needs end-to-end testing of the running app with switchable bugs and reproducible evidence.</li>
-        <li><em>Healthy-run bug fixes:</em> Running live caught <strong>5 product/config defects and 1 test-harness bug</strong> (<code>AGENT_LOG.md</code>), plus a <code>ws.onopen</code> freshness reset caught later by <code>viewer-offline.spec.ts</code>.</li>
-        <li><em>Laptop-sleep clock drift:</em> After overnight sleep, the kit container clock lagged ~83 min (<code>ageMs: 5013551</code>), causing the bridge to flag every frame stale until restart—concrete proof of why source-time freshness matters.</li>
-      </ol>
-    </li>
+    <li>My first plan was drafted with AI and assumed there was no simulator, so the agent built one in Go, with LiveKit video. After reading the starter kit’s code, I dropped that path, added a small Node bridge to the kit’s data stream and reused its video player.</li>
+    <li>The early stages stopped at unit and integration tests. Part 2 needs the running app tested as a user would, with evidence and bugs I can switch on.</li>
+    <li>Live runs found five product or setup defects and one bug in the test code. The offline test later found that a reconnecting page showed “Live” before any data had arrived.</li>
+    <li>Adding the person-freshness test uncovered three more real bugs: closing one of two sockets marked a person disconnected, <span class="mono">GET /participants</span> left out <span class="mono">"online"</span>, and the UI turned a missing <span class="mono">"online"</span> into “Disconnected”.</li>
+    <li>After my laptop slept overnight, the kit’s clock was 83 minutes behind. The bridge marked every frame stale until a restart, which is why age is measured from the source’s time.</li>
   </ul>
 
-  <h2>2. Product Architecture &amp; Main Simplifications</h2>
-  <p>Incident Room lets responders join a shared live map by link without creating an account. Core rule: <strong>never display live data without its freshness state</strong>.</p>
-  <div class="two-col">
-    <ul>
-      <li><strong>Go API (<code>server/</code>):</strong> <code>chi/v5</code>, <code>pgx/v5</code>, <code>sqlc</code>, <code>goose</code>, PostGIS 17. Every query scopes by <code>incident_id</code> from the verified <code>HttpOnly</code> cookie. Durable writes go through <code>eventlog.Append</code> (gapless <code>seq</code>, <code>Idempotency-Key</code>, SHA-256 hash chain). One predicate (<code>eventlog.CanSee</code>) gates live fan-out, reload, media, and replay.</li>
-      <li><strong>Two-lane realtime hub:</strong> One dispatcher goroutine per incident. Durable events queue up to 1024 (overflow closes with <code>4008</code> to resume by <code>lastSeq</code>). Ephemeral state (positions, presence, telemetry) uses latest-wins maps and throttles to <code>0.2 Hz</code> in low-bandwidth mode.</li>
-      <li><strong>React 19 PWA (<code>web/</code>):</strong> Strict TypeScript, Tailwind 4, Zustand, lazy MapLibre GL JS (join chunk <code>71.6 kB</code> gzipped), IndexedDB cache wiped on close/removal. Site layer sits at <code>18.5613, 73.6944</code>.</li>
-    </ul>
-    <ul>
-      <li><strong>Starter-kit bridge (<code>bridge/</code>):</strong> Node service (<code>socket.io-client</code>) with manual reconnect forwarding <code>drone-sim/1</code> frames to <code>/api/v1/ingest</code>. Handles three kit traps: source-time <code>ageMs</code>, dropping older jittered readings, and keeping timestamp-less <code>battery</code>/<code>attitude</code>/<code>flight_status</code> stale until a heartbeat <code>&lt; 3 s</code> arrives.</li>
-      <li><strong>WHEP video:</strong> Reuses kit <code>whep.ts</code>. Rolling 3 s FPS marks <code>&lt; 10 fps</code> as <code>Delayed</code> (3 fps <code>video-stutter</code>), <code>&gt; 5 s</code> without frames as <code>Stale</code>, and reconnect stays <code>Disconnected</code> until frames advance.</li>
-      <li><strong>Simplifications:</strong> Name+org join via <code>#fragment</code> invite token (no SSO; token stays out of logs); single-instance in-memory bus (Valkey path documented); localhost + <code>390×844</code> viewports instead of VM deploy; unauthenticated kit MediaMTX WHEP (URL reachable after close); <code>sim/</code> and LiveKit retained for reference.</li>
-    </ul>
-  </div>
+  <h2>2. The product</h2>
+  <p>People join an incident’s live map from a link, without an account. The main rule: nothing is shown without saying how fresh it is.</p>
+  <ul>
+    <li><strong>Backend:</strong> Go with PostgreSQL and PostGIS. Every query is limited to the incident in the session cookie. Changes go into an ordered, hash-chained log, and a retry does not create a duplicate. One function decides who sees what, live and on reload.</li>
+    <li><strong>Live updates:</strong> one dispatcher per incident. Messages and records are queued and resumed after a reconnect. Positions and telemetry keep only the latest value, and slow down on weak networks. A person stays connected until their last socket closes.</li>
+    <li><strong>Web app:</strong> React and MapLibre. Cached data is wiped when the incident closes or the person is removed.</li>
+    <li><strong>Kit bridge:</strong> takes age from the kit’s timestamps and drops older readings. Battery, attitude and flight status have no timestamp, so they stay stale until a recent heartbeat.</li>
+    <li><strong>Video:</strong> the kit’s WHEP player. Under 10 fps is Delayed; no frames for 5 s is Stale.</li>
+    <li><strong>Simplifications:</strong> name and organisation only to join; one server; local run with a phone-sized screen instead of deployment; the kit’s video server has no login, so a stream link still works after close; my old simulator and LiveKit code are still in the repo.</li>
+  </ul>
 
-  <h2>3. Testing System Architecture &amp; What "Correct" Means</h2>
-  <p><strong>Principle:</strong> <em>Agents explore, deterministic code judges.</em> <code>testing/</code> imports zero product code and never reads <code>BUG</code>, source files, or <code>/api/v1/client-flags</code>.</p>
+  <h2>3. How the testing system works</h2>
+  <p>Agents explore; ordinary code decides pass or fail. The test code imports nothing from the product and is never told which bug is on.</p>
+
   <div class="diagram">
-    <svg viewBox="0 0 760 144" width="100%" height="114" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-      <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker></defs>
-      <rect x="6" y="10" width="160" height="54" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.3"/>
-      <text x="86" y="32" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0c4a6e">4 Actors (Chrome)</text>
-      <text x="86" y="49" text-anchor="middle" font-size="9" fill="#0c4a6e">owner · ff (390×844) · police · late</text>
+    <svg viewBox="0 0 740 124" width="100%" height="114" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M0,0.8 L7.2,4 L0,7.2 z" fill="#000000"/>
+        </marker>
+      </defs>
+      <!-- Top row -->
+      <rect x="6" y="8" width="144" height="44" rx="5" fill="#ffffff" stroke="#000000" stroke-width="1.2"/>
+      <text x="78" y="27" text-anchor="middle" font-size="11.2" font-weight="700" fill="#000000">4 browser users</text>
+      <text x="78" y="42" text-anchor="middle" font-size="9.5" fill="#222222">owner, phone, police, late</text>
 
-      <rect x="6" y="78" width="160" height="54" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.3"/>
-      <text x="86" y="100" text-anchor="middle" font-size="11.5" font-weight="700" fill="#78350f">Explorer (4 Actors)</text>
-      <text x="86" y="117" text-anchor="middle" font-size="9" fill="#78350f">Gemini 2.5 Flash / heuristic</text>
+      <rect x="192" y="8" width="148" height="44" rx="5" fill="#ffffff" stroke="#000000" stroke-width="1.2"/>
+      <text x="266" y="27" text-anchor="middle" font-size="11.2" font-weight="700" fill="#000000">Product</text>
+      <text x="266" y="42" text-anchor="middle" font-size="9.5" fill="#222222">with the starter kit</text>
 
-      <rect x="194" y="10" width="156" height="54" rx="6" fill="#f1f5f9" stroke="#334155" stroke-width="1.3"/>
-      <text x="272" y="32" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Product + Kit</text>
-      <text x="272" y="49" text-anchor="middle" font-size="8.1" fill="#334155">:5173 · :8080 · :8091 · :4000/:8889</text>
+      <rect x="382" y="8" width="148" height="44" rx="5" fill="#ffffff" stroke="#000000" stroke-width="1.2"/>
+      <text x="456" y="27" text-anchor="middle" font-size="11.2" font-weight="700" fill="#000000">Ground truth</text>
+      <text x="456" y="42" text-anchor="middle" font-size="9.5" fill="#222222">kit state, clips, map</text>
 
-      <rect x="194" y="78" width="156" height="54" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.3"/>
-      <text x="272" y="100" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Ledger + World</text>
-      <text x="272" y="117" text-anchor="middle" font-size="8.6" fill="#475569">resetWorld · INCONCLUSIVE</text>
+      <!-- Bottom row -->
+      <rect x="6" y="72" width="144" height="44" rx="5" fill="#ffffff" stroke="#000000" stroke-width="1.2"/>
+      <text x="78" y="91" text-anchor="middle" font-size="11.2" font-weight="700" fill="#000000">Explorer agent</text>
+      <text x="78" y="106" text-anchor="middle" font-size="9.5" fill="#222222">picks actions</text>
 
-      <rect x="378" y="10" width="168" height="54" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.3"/>
-      <text x="462" y="32" text-anchor="middle" font-size="11.5" font-weight="700" fill="#4c1d95">Oracles (3 Truths)</text>
-      <text x="462" y="49" text-anchor="middle" font-size="9" fill="#4c1d95">kit state · ffmpeg refs · unproject</text>
+      <rect x="192" y="72" width="148" height="44" rx="5" fill="#ffffff" stroke="#000000" stroke-width="1.2"/>
+      <text x="266" y="91" text-anchor="middle" font-size="11.2" font-weight="700" fill="#000000">Action log</text>
+      <text x="266" y="106" text-anchor="middle" font-size="9.5" fill="#222222">what each user did</text>
 
-      <rect x="378" y="78" width="168" height="54" rx="6" fill="#dcfce7" stroke="#059669" stroke-width="1.3"/>
-      <text x="462" y="100" text-anchor="middle" font-size="11.5" font-weight="700" fill="#064e3b">Invariants I1–I11</text>
-      <text x="462" y="117" text-anchor="middle" font-size="9" fill="#064e3b">ConfirmTracker(3) + 2 s grace</text>
+      <rect x="382" y="72" width="148" height="44" rx="5" fill="#ffffff" stroke="#000000" stroke-width="1.2"/>
+      <text x="456" y="91" text-anchor="middle" font-size="11.2" font-weight="700" fill="#000000">Rules I1 to I11</text>
+      <text x="456" y="106" text-anchor="middle" font-size="9.5" fill="#222222">plain code decides</text>
 
-      <rect x="576" y="38" width="178" height="66" rx="6" fill="#0f172a"/>
-      <text x="665" y="66" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Evidence &amp; Verdict</text>
-      <text x="665" y="85" text-anchor="middle" font-size="9.2" fill="#cbd5e1">trace · screenshots · 2× replay</text>
+      <!-- Verdict box -->
+      <rect x="576" y="40" width="156" height="44" rx="5" fill="#ffffff" stroke="#000000" stroke-width="1.2"/>
+      <text x="654" y="59" text-anchor="middle" font-size="11.2" font-weight="700" fill="#000000">Verdict</text>
+      <text x="654" y="74" text-anchor="middle" font-size="9.5" fill="#222222">trace and screenshots</text>
 
-      <line x1="166" y1="37" x2="194" y2="37" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
-      <line x1="166" y1="105" x2="194" y2="48" stroke="#d97706" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#a)"/>
-      <line x1="166" y1="37" x2="194" y2="105" stroke="#64748b" stroke-width="1.3" marker-end="url(#a)"/>
-      <line x1="348" y1="37" x2="376" y2="37" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
-      <line x1="348" y1="105" x2="376" y2="105" stroke="#64748b" stroke-width="1.5" marker-end="url(#a)"/>
-      <line x1="462" y1="64" x2="462" y2="76" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
-      <line x1="546" y1="105" x2="574" y2="74" stroke="#059669" stroke-width="1.6" marker-end="url(#a)"/>
+      <!-- Arrows -->
+      <line x1="150" y1="30" x2="190" y2="30" stroke="#000000" stroke-width="1.1" marker-end="url(#arr)"/>
+      <line x1="340" y1="30" x2="380" y2="30" stroke="#000000" stroke-width="1.1" marker-end="url(#arr)"/>
+      <line x1="78" y1="72" x2="78" y2="54" stroke="#000000" stroke-width="1.1" marker-end="url(#arr)"/>
+      <line x1="150" y1="94" x2="190" y2="94" stroke="#000000" stroke-width="1.1" marker-end="url(#arr)"/>
+      <line x1="266" y1="52" x2="266" y2="70" stroke="#000000" stroke-width="1.1" marker-end="url(#arr)"/>
+      <line x1="340" y1="94" x2="380" y2="94" stroke="#000000" stroke-width="1.1" marker-end="url(#arr)"/>
+      <line x1="456" y1="52" x2="456" y2="70" stroke="#000000" stroke-width="1.1" marker-end="url(#arr)"/>
+      <line x1="530" y1="94" x2="574" y2="66" stroke="#000000" stroke-width="1.1" marker-end="url(#arr)"/>
     </svg>
   </div>
-  <div class="inv-box">
-    <strong>Correctness rules:</strong> Requirements set the invariants below (stale data never reads <code>Live</code>, private messages never leak, etc.); time and distance thresholds (<code>telemetry live 3 s</code>, <code>video stale 5 s</code>, <code>delivery 5 s</code>, <code>grace 2 s</code>, <code>30 m</code> tolerance) are my own choices in <code>expectations.yaml</code>.<br/>
-    <strong>I1</strong> Old data never <code>Live</code> · <strong>I2</strong> Frozen/stopped video never <code>Live</code> · <strong>I3</strong> Drone video matches selected clip · <strong>I4</strong> Marker within <code>30 m</code> of truth (<code>unproject</code>) · <strong>I5</strong> Shared item delivered once · <strong>I6</strong> Private message absent from unentitled screen/WS/HTTP reload · <strong>I7</strong> Unconfirmed send never <code>Sent</code> · <strong>I8</strong> One join = one participant row · <strong>I9</strong> Closed incident rejects old session · <strong>I10</strong> Closed report preserves exact author/order · <strong>I11</strong> Zero page errors or unexpected <code>5xx</code>.
-  </div>
-  <ul>
-    <li><strong>Oracles &amp; links:</strong> <code>ffmpeg</code> extracts 150 frames @ 5 fps per clip into <code>testing/refs/1.gray..4.gray</code> (<code>32×18</code> grayscale); live video skips blank keyframes (<code>variance &lt;= 1</code>) and matches by Pearson correlation + majority vote (pairwise max cross-clip corr <code>0.75–0.91</code> across all 6 pairs). <code>controlLink()</code> queues downstream WS frames during silent TCP stalls and flushes on resume (<code>viewer-offline.spec.ts</code>); <code>route.fetch()</code> + <code>route.abort('connectionreset')</code> simulates lost ACKs after commit. <code>ConfirmTracker(3)</code> debounces violations in <code>faults.spec.ts</code>.</li>
-  </ul>
 
-  <h2>4. Test Levels &amp; Coverage</h2>
-  <table>
-    <thead><tr><th style="width:7%">Level</th><th style="width:52%">Covered &amp; Verified Live (11 Playwright Tests, Real Chrome)</th><th style="width:41%">Not Yet Covered / Gaps</th></tr></thead>
+  <p><strong>What “correct” means.</strong> The requirements give the rules below. The limits are my own choice: telemetry is Live up to 3 s, people up to 15 s, video is stale after 5 s, delivery within 3 s, 2 s grace and 30 m on the map.</p>
+  <table class="inv">
     <tbody>
-      <tr>
-        <td><strong>L1</strong></td>
-        <td>Functional UI (<strong>I7</strong>), E2E join→message→ack→close→review, Responsive <code>390×844</code> (<code>elementFromPoint</code> occlusion).</td>
-        <td><strong>Usability</strong> (wording / cognitive-load review); <strong>Visual UI</strong> (automated screenshot overlap / layout judge).</td>
-      </tr>
-      <tr>
-        <td><strong>L2</strong></td>
-        <td>API vs. screen, Map/geospatial (<strong>I4</strong>), Video (<strong>I2</strong> freeze/drop, <strong>I3</strong> <code>ffmpeg</code> clip refs, <code>video-stutter</code> 3 fps, <code>join_to_picture_ms</code> on localhost), Telemetry (<strong>I1</strong> source-time age).</td>
-        <td>Responder GPS local-aging check (missed <code>h02</code>); automated <code>battery</code>, geofence, and jitter specs.</td>
-      </tr>
-      <tr>
-        <td><strong>L3</strong></td>
-        <td>Multi-user realtime (<strong>I5</strong>, <strong>I8</strong>), Reload persistence (<strong>I6</strong>), Network recovery (<code>lost-ack</code>, <code>viewer-offline</code>, <code>sim-offline</code>, <code>video-freeze</code>), Accessibility (<code>@axe-core/playwright</code>), Security (<strong>I6</strong>, <strong>I9</strong>), Audit (<strong>I10</strong>), Runtime health (<strong>I11</strong>).</td>
-        <td>Mid-session participant removal WS check (missed <code>h01</code>); 10-min / 20-reconnect soak test; live k6 100-socket run (in-process Go test passes).</td>
-      </tr>
+      <tr><td style="width:50%">I1 Old data is never Live</td><td style="width:50%">I7 An unconfirmed send never shows Sent</td></tr>
+      <tr><td>I2 A frozen or stopped video is never Live</td><td>I8 One join creates one participant</td></tr>
+      <tr><td>I3 The video belongs to the selected drone</td><td>I9 A closed incident rejects old sessions</td></tr>
+      <tr><td>I4 A marker is within 30 m of the truth</td><td>I10 The closed record keeps the right author and order</td></tr>
+      <tr><td>I5 A shared item arrives exactly once</td><td>I11 No page errors or unexpected server errors</td></tr>
+      <tr><td>I6 A private message never reaches others</td><td></td></tr>
     </tbody>
   </table>
 
-  <div class="footer"><span>Incident Room — Design Document</span><span>Page 1 of 2</span></div>
+  <p><strong>The hard parts.</strong> For video, the screen is compared with 150 reference frames from each of the four clips and the majority match wins. The most similar frames of different clips score 0.75 to 0.91, so I take the best match, not a fixed cut-off. For the map, the marker’s screen position is converted back to coordinates and compared with the kit’s last 3 s. For networks, incoming messages are held and released later, outgoing position frames are dropped while pings keep flowing, or the server accepts a send but the reply is cut.</p>
 </section>
 
 <section class="page">
-  <header>
-    <h1>Incident Room — Results, Limits &amp; Next Steps</h1>
-    <div class="meta">Avdhut Thorat · FlytBase Hiring Assignment</div>
-  </header>
-
-  <h2>5. Planted Bugs, Blind Holdouts &amp; Rerun Matrix</h2>
-  <p>Each row ran the <strong>entire 11-test Playwright suite</strong> against a fresh <code>bin/api</code> process with only <code>BUG</code> set (unset for Playwright; <code>run-matrix.sh</code> rejects an already-busy port <code>8080</code>). <strong>Healthy runs: 10/10 passed</strong> with zero false alarms (<code>83–167 s</code>, mean <code>103.5 s</code>). <strong>Join-to-picture time (measured on localhost):</strong> <code>1.36–3.40 s</code>, median <code>2.15 s</code>, mean <code>2.22 s</code>.</p>
+  <h2>4. Coverage</h2>
   <table>
-    <thead><tr><th style="width:11%">Mode</th><th style="width:39%">Bug (Level)</th><th style="width:12%">Verdict</th><th style="width:30%">Failing Scenario / Invariant</th><th style="width:8%">Time</th></tr></thead>
+    <thead>
+      <tr>
+        <th style="width:7%">Level</th>
+        <th style="width:55%">Tested in a real browser (13 tests in Chrome)</th>
+        <th style="width:38%">Not covered yet</th>
+      </tr>
+    </thead>
     <tbody>
-      <tr><td><code>healthy</code> ×10</td><td>None — 10 consecutive clean runs</td><td class="ok">HEALTHY</td><td>none (11/11 passed ×10; local jtp 1.36–3.40 s)</td><td>~104 s</td></tr>
-      <tr><td><code>b01</code></td><td>Shows "Sent" before server accepts (L1)</td><td class="caught">CAUGHT</td><td><code>lost-ack.spec.ts</code> — send-failure (<strong>I7</strong>)</td><td>95 s</td></tr>
-      <tr><td><code>b02</code></td><td>Phone overlay covers <code>Acknowledge</code> (L1)</td><td class="caught">CAUGHT</td><td><code>responsive-a11y.spec.ts</code> (<code>elementFromPoint</code>)</td><td>88 s</td></tr>
-      <tr><td><code>b03</code></td><td>Drone marker shifted / wrong index slot (L2)</td><td class="caught">CAUGHT</td><td><code>drone-switch</code> + <code>kit-smoke</code> (<strong>I4</strong>)</td><td>98 s</td></tr>
-      <tr><td><code>b04</code></td><td>Switch drones updates label, keeps Drone 1 video (L2)</td><td class="caught">CAUGHT</td><td><code>drone-switch.spec.ts</code> (<strong>I3</strong>) · <strong>5/5 repeats</strong></td><td>94 s</td></tr>
-      <tr><td><code>b05</code></td><td>Replayed telemetry stamped <code>ageMs=0</code> on arrival (L2)</td><td class="caught">CAUGHT</td><td><code>faults.spec.ts</code> (<strong>I1</strong>)</td><td>91 s</td></tr>
-      <tr><td><code>b06</code></td><td>Retry generates new <code>Idempotency-Key</code> (L3)</td><td class="caught">CAUGHT</td><td><code>lost-ack.spec.ts</code> — lost-ack (<strong>I5</strong>)</td><td>102 s</td></tr>
-      <tr><td><code>b07</code></td><td><code>GET /messages</code> skips <code>CanSee</code> on reload (L3)</td><td class="caught">CAUGHT</td><td><code>private.spec.ts</code> (<strong>I6</strong>)</td><td>92 s</td></tr>
-      <tr><td><code>b08</code></td><td>Closed report names wrong author callsign (L3)</td><td class="caught">CAUGHT</td><td><code>close.spec.ts</code> (<strong>I10</strong>)</td><td>101 s</td></tr>
-      <tr><td><code>h01</code></td><td><em>Blind holdout:</em> removed participant WS stays open (L3)</td><td class="missed">MISSED</td><td>none (no mid-session removal test)</td><td>167 s</td></tr>
-      <tr><td><code>h02</code></td><td><em>Blind holdout:</em> responder GPS omits local aging (L2)</td><td class="missed">MISSED</td><td>none (<code>I1</code> checks drone telemetry only)</td><td>124 s</td></tr>
+      <tr>
+        <td>L1</td>
+        <td>False “Sent”; join, message, acknowledge, close and review; phone-sized layout</td>
+        <td>Usability; visual layout checks</td>
+      </tr>
+      <tr>
+        <td>L2</td>
+        <td>Marker position; video freeze, drone switching and 3 fps stutter; telemetry and responder GPS age; join-to-picture time (recorded, local)</td>
+        <td>Full API-vs-screen diff; battery, geofence and jitter</td>
+      </tr>
+      <tr>
+        <td>L3</td>
+        <td>Delivery once, single join, reload, network recovery, accessibility, permissions, removing a person mid-session, closed record, page errors</td>
+        <td>Soak test; load test on the running app (only an in-process Go test)</td>
+      </tr>
     </tbody>
   </table>
-  <p>All <strong>8 of 8</strong> scripted bugs were caught across one full-suite run each. Because I authored both the invariants and those eight faults, an unseen pair gives a truer test of coverage—and on the two blind holdouts planted by a separate agent without access to <code>testing/</code>, the suite caught <strong>0 of 2</strong>:</p>
+
+  <h2>5. Results</h2>
+  <p>Each row is all 13 tests against a fresh server on commit <span class="mono">fa21ab1</span> with one bug switched on. All ten healthy runs passed (119 to 137 s, mean 125.6 s; initial check 125 s). Join-to-picture on localhost was 1.15 to 3.41 s, median 1.61 s, mean 1.77 s.</p>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:13%">Run</th>
+        <th style="width:36%">What the user would see (level)</th>
+        <th style="width:11%">Result</th>
+        <th style="width:32%">Caught by</th>
+        <th style="width:8%">Time</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>healthy ×10</td><td>No bug switched on</td><td>Healthy</td><td>13 of 13 tests passed each time</td><td>~126 s</td></tr>
+      <tr><td>b01</td><td>“Sent” shown before the server accepts (L1)</td><td>Caught</td><td>lost-ack: send failure (I7)</td><td>130 s</td></tr>
+      <tr><td>b02</td><td>Phone overlay covers Acknowledge (L1)</td><td>Caught</td><td>responsive layout test</td><td>128 s</td></tr>
+      <tr><td>b03</td><td>Drone marker in the wrong place (L2)</td><td>Caught</td><td>drone-switch and kit-smoke (I4)</td><td>128 s</td></tr>
+      <tr><td>b04</td><td>Label switches drone, video does not (L2)</td><td>Caught</td><td>drone-switch (I3); 5 of 5 repeats earlier</td><td>128 s</td></tr>
+      <tr><td>b05</td><td>Replayed telemetry looks new (L2)</td><td>Caught</td><td>faults (I1)</td><td>129 s</td></tr>
+      <tr><td>b06</td><td>A retry creates a duplicate message (L3)</td><td>Caught</td><td>lost-ack (I5)</td><td>128 s</td></tr>
+      <tr><td>b07</td><td>Private message visible after reload (L3)</td><td>Caught</td><td>private (I6)</td><td>123 s</td></tr>
+      <tr><td>b08</td><td>Closed report names the wrong author (L3)</td><td>Caught</td><td>close (I10)</td><td>133 s</td></tr>
+      <tr><td>h01 hidden</td><td>Removed person stays connected (L3)</td><td>Caught</td><td>participant-removal (I6, I9)</td><td>123 s</td></tr>
+      <tr><td>h02 hidden</td><td>Old responder position looks live (L2)</td><td>Caught</td><td>person-freshness (I1)</td><td>123 s</td></tr>
+    </tbody>
+  </table>
+  <p><strong>First blind run: 0 of 2. After adding two general checks: 2 of 2.</strong> All eight scripted bugs were also caught on the same commit. Because I wrote the checks and b01 to b08 together, the initial blind run on h01 and h02 was the fairer test:</p>
   <ul>
-    <li><strong><code>h01</code> (revocation leak):</strong> <code>RemoveParticipant</code> revokes DB sessions and returns <code>200</code> (blocking HTTP/reload), but skips <code>onDisconnect(..., "removed")</code>, leaving the already-open WebSocket active without <code>bye</code> / <code>4003</code>. Our test checks <code>I9</code> on incident close, not individual removal.</li>
-    <li><strong><code>h02</code> (aging gap):</strong> In <code>App.tsx</code>, responder GPS markers omit <code>+ Math.max(0, now - receivedAt)</code>, freezing at green <code>Live · 0 s</code> when updates stop. Our <code>I1</code> scenario tests drone telemetry under <code>sim-offline</code>, not responder GPS.</li>
+    <li><strong>h01:</strong> removing someone blocked new requests and reloads, but left their open socket alive. A general removal test (remove mid-session, send a message, move a marker, check live and after reload) now catches it.</li>
+    <li><strong>h02:</strong> responder markers did not age locally after updates stopped. A general person-freshness test (drop only outbound position frames while pings keep flowing) now catches it at 20.0 s against a 17 s limit.</li>
   </ul>
 
-  <h2>6. Limits &amp; Bugs I Found in My Own Harness</h2>
-  <div class="callout">
-    <strong>1. Timing-fragile drone-switch check (<code>b04</code>):</strong> My first version only compared two live frames at <code>&gt; 0.96</code>—brittle on timing and blind to swapped clips (e.g., Drone 2 showing Drone 3). Installing <code>ffmpeg</code>, saving <code>refs/1.gray..4.gray</code> (150 frames @ 5 fps), switching to majority-vote <code>identifyClip</code>, and skipping blank initial keyframes (<code>variance &gt; 1</code>) fixed this; re-running <code>b04</code> caught it <strong>5/5</strong> times (all matching <code>drone-1</code> under <code>Drone 2</code>).
-  </div>
-  <div class="callout">
-    <strong>2. Conditional assertions (<code>faults.spec.ts</code>):</strong> Guarding checks with <code>if (frozen)</code> and <code>if (d1Marker)</code> risked passing having verified nothing. Removing those guards immediately revealed that <code>video-freeze</code> drops the MediaMTX path and the player transitions to <code>Video disconnected</code> in ~4 s rather than holding a frozen frame for 5 s. Checks now fail unless <code>frozen || streamDropped</code>, and a separate test verifies 3 fps <code>video-stutter</code> is never labelled <code>Live</code>.
-  </div>
-  <p><strong>3. Stale API process guard:</strong> A leftover <code>bin/api</code> PID briefly served healthy responses during the first <code>b04</code> 5× attempt (<code>client-flags: ""</code>). <code>run-matrix.sh</code> now aborts immediately if port <code>8080</code> is already busy or if <code>API_PID</code> exits early.</p>
+  <h2>6. Where my tests were weak</h2>
+  <ul>
+    <li><strong>Drone switching:</strong> the first check only compared two live frames, so it depended on timing and could not spot swapped clips. It now matches against reference clips and skips blank first frames. b04 was then caught 5 of 5 times.</li>
+    <li><strong>Skipped checks:</strong> two checks in the fault test ran only if a condition held, so it could pass having checked nothing. Removing that showed that freezing the video actually drops the stream after about 4 s. The test now requires a freeze or a drop, and a separate check covers stutter.</li>
+    <li><strong>Premature assumptions and real races:</strong> the first removal check assumed a GPS update arrived immediately instead of polling until the owner’s marker moved. Fixing that and running the person-freshness check then exposed three real presence bugs—multi-socket disconnect, missing <span class="mono">"online"</span> on <span class="mono">GET /participants</span>, and overwriting known presence in the client—each fixed with a failing-first test.</li>
+    <li><strong>Old server:</strong> a leftover server process once answered in place of the buggy one. The run script now stops if the port is busy or the server exits.</li>
+  </ul>
 
-  <h2>7. Explorer Run, Cost &amp; Flakiness Control</h2>
-  <div class="two-col">
-    <div>
-      <p><strong>Explorer + 2× replay (<code>testing/explorer/</code>):</strong> Drives all 4 actors (<code>owner</code>, <code>firefighter</code>, <code>police</code>, <code>lateJoiner</code>) from compact ARIA snapshots. Configured for <code>gemini-2.5-flash</code> over plain <code>fetch</code>, with an OpenAI-compatible fallback and a <code>$0</code> heuristic walker when no key is set. Any finding writes <code>actions.json</code> and replays twice without an LLM before reporting.</p>
-      <p><strong>Actual run result:</strong> <code>GEMINI_API_KEY</code> was unset, so the run used <code>heuristic</code> (<code>deterministic-adversarial-v1</code>): <strong>20 steps, 0 LLM tokens ($0.00), 0 findings, 0 false alarms</strong>.</p>
-    </div>
-    <div>
-      <p><strong>Cost &amp; flakiness controls:</strong></p>
-      <ul>
-        <li>Core 11-test suite uses <strong>0 LLM tokens ($0.00)</strong> and passed <strong>10/10</strong> consecutively with <code>--retries=0</code>.</li>
-        <li><code>workers: 1</code> prevents shared starter-kit fault collisions across specs.</li>
-        <li><code>ConfirmTracker(3)</code> debounces transient blips across 3 samples (500 ms apart) with <code>2 s</code> grace.</li>
-        <li><code>resetWorld()</code> resets kit state and marks infra failures <code>INCONCLUSIVE</code>.</li>
-      </ul>
-    </div>
-  </div>
+  <h2>7. Explorer, cost and flakiness</h2>
+  <p>The explorer drives the four users from the page’s accessibility tree, one action at a time. A finding is replayed twice without a model before it is reported. It supports Gemini 2.5 Flash, but no key was set, so the run used a rule-based fallback: 20 steps, no findings, no tokens. I do not yet know what a model would find.</p>
+  <ul>
+    <li>The 13 core tests use no model, so they cost nothing in tokens. Ten runs in a row passed on <span class="mono">fa21ab1</span> with retries off.</li>
+    <li>Faults affect the whole kit, so tests run one at a time. Freshness checks wait for 3 consecutive samples, 500 ms apart, with 2 s grace.</li>
+    <li>The kit is reset before the drone and fault tests, and setup failures are reported as inconclusive.</li>
+  </ul>
 
-  <h2>8. Tools &amp; Models Used</h2>
-  <p><strong>Product:</strong> Go 1.26, <code>chi/v5</code>, <code>pgx/v5</code>, <code>sqlc</code>, <code>goose</code>, PostGIS 17, <code>coder/websocket</code>, React 19, TypeScript 6, Vite 8, Tailwind 4, Zustand, MapLibre GL JS, IndexedDB, Node 23, <code>socket.io-client</code>, FlytBase starter kit (MediaMTX, <code>whep.ts</code>). <strong>Testing:</strong> Playwright (host Google Chrome for H.264), <code>@axe-core/playwright</code>, <code>ffmpeg</code>, <code>yaml</code>. <strong>Agents &amp; models:</strong> Antigravity IDE coding agent for phased implementation and a separate blind-holdout subagent; explorer configured for <code>gemini-2.5-flash</code> over plain <code>fetch</code> (+ OpenAI-compatible fallback + <code>$0</code> heuristic walker) and <code>replay.ts</code> for 2× no-LLM confirmation.</p>
+  <h2>8. Tools and models</h2>
+  <p><strong>Product:</strong> Go, chi, pgx, sqlc, goose, PostGIS, coder/websocket, React, TypeScript, Vite, Tailwind, Zustand, MapLibre, IndexedDB, Node, socket.io-client and the FlytBase starter kit. <strong>Testing:</strong> Playwright on Google Chrome, axe-core, ffmpeg. <strong>Agents:</strong> Antigravity coding agent for the staged build, and a separate agent for the hidden bugs. The explorer supports Gemini 2.5 Flash and OpenAI-compatible models, with a rule-based fallback.</p>
 
-  <h2>9. Next Two Weeks</h2>
-  <ol>
-    <li><strong>Leave <code>h01</code> and <code>h02</code> as blind misses here;</strong> next, add mid-session participant-removal WS teardown and responder-GPS aging checks, fix both flags, and ask a fresh agent for a second blind holdout pair.</li>
-    <li><strong>Keyed explorer &amp; deeper coverage:</strong> Run <code>explorer/run.ts</code> with a real <code>GEMINI_API_KEY</code> and log steps, tokens, findings, and false alarms. Add <code>battery</code>, geofence, and jittered-timestamp specs.</li>
-    <li><strong>Soak, load &amp; stream auth:</strong> Run the 10-min / 20-reconnect soak test and live k6 100-socket fan-out; proxy WHEP video behind session auth so closed incidents revoke stream access too; spike a Valkey bus for multi-instance failover.</li>
-  </ol>
-
-  <div class="footer"><span>Incident Room — Design Document</span><span>Page 2 of 2</span></div>
+  <h2>9. With two more weeks</h2>
+  <ul>
+    <li>Have a fresh agent plant a new hidden pair against the 13-test suite and report the blind result honestly.</li>
+    <li>Run the explorer with a real model and record steps, tokens, findings and false alarms. Add battery, geofence and jitter tests.</li>
+    <li>Run a 10-minute soak test and a 100-connection load test, put video behind the incident login, and try a shared message bus for more than one server.</li>
+  </ul>
 </section>
 
 </body>
