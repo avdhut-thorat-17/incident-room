@@ -182,6 +182,30 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
     }
   }
 
+  // Refresh participant list whenever join/leave/remove events arrive on WS (caught by private.spec.ts!).
+  const membershipVersion = events.reduce(
+    (acc, e) =>
+      e.type === 'participant.joined' || e.type === 'participant.left' || e.type === 'participant.removed'
+        ? acc + 1
+        : acc,
+    0,
+  );
+  useEffect(() => {
+    if (membershipVersion === 0) return;
+    let cancelled = false;
+    void fetch(`/api/v1/incidents/${session.incident.id}/participants`, { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { participants?: PresenceMember[] } | null) => {
+        if (!cancelled && data && Array.isArray(data.participants)) {
+          setMembers(data.participants);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [membershipVersion, session.incident.id]);
+
   const linkAgeMs = lastServerFrameAt === null ? null : Math.max(0, now - lastServerFrameAt);
   const viewerLink = evaluate('viewer_link', linkAgeMs, !connected);
 
@@ -418,7 +442,7 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
                               type="button"
                               onClick={() => void ackOrder(ev.id)}
                               disabled={Boolean(ackedIds[ev.id])}
-                              className="shrink-0 rounded bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white disabled:bg-emerald-900 disabled:text-emerald-300"
+                              className="shrink-0 rounded bg-emerald-700 px-2 py-1 text-[11px] font-bold text-white disabled:bg-emerald-900 disabled:text-emerald-200"
                             >
                               {ackedIds[ev.id] ? 'Acknowledged' : 'Acknowledge'}
                             </button>
@@ -483,7 +507,7 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
               <button
                 type="button"
                 onClick={() => void sendMessage()}
-                className="min-h-10 rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-500"
+                className="min-h-10 rounded-lg bg-sky-700 px-3 text-xs font-semibold text-white hover:bg-sky-600"
               >
                 Send
               </button>
