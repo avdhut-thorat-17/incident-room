@@ -70,6 +70,10 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
   const [selectedDroneId, setSelectedDroneId] = useState<string | null>(null);
   const [seedPositions, setSeedPositions] = useState<Record<string, { data: SnapshotPosition; at: number }>>({});
   const [msgDraft, setMsgDraft] = useState('');
+  const [msgTarget, setMsgTarget] = useState('');
+  const [msgPriority, setMsgPriority] = useState<'normal' | 'order'>('normal');
+  const [sendStatus, setSendStatus] = useState<{ text: string; state: 'pending' | 'sent' | 'failed' } | null>(null);
+  const [ackedIds, setAckedIds] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(() => Date.now());
 
   const handlePosition = useCallback((pos: PositionUpdate) => {
@@ -123,6 +127,19 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
       )
       .catch(() => {
         // Offline / retry handled by realtime client.
+      });
+
+    void fetch(`/api/v1/incidents/${session.incident.id}/messages`, { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { messages?: Array<{ incidentId: string; seq: number; id: string; type: string; actorId?: string; audience?: string[]; occurredAt: string; recordedAt: string; body: string }> } | null) => {
+        if (cancelled || !data || !Array.isArray(data.messages)) return;
+        const store = useRealtimeStore.getState();
+        for (const msg of data.messages) {
+          store.applyEvent(msg);
+        }
+      })
+      .catch(() => {
+        // Ignore transient errors.
       });
 
     void fetch(`/api/v1/incidents/${session.incident.id}/drones`, { credentials: 'same-origin' })
@@ -260,18 +277,54 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
     const text = msgDraft.trim();
     if (!text) return;
     setMsgDraft('');
-    try {
-      await fetch(`/api/v1/incidents/${session.incident.id}/messages`, {
+    const key = crypto.randomUUID();
+    const bodyObj: Record<string, unknown> = { text, priority: msgPriority };
+    if (msgTarget) {
+      bodyObj.audienceIds = [msgTarget];
+    }
+    setSendStatus({ text, state: 'pending' });
+    const postOnce = async () =>
+      fetch(`/api/v1/incidents/${session.incident.id}/messages`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': crypto.randomUUID(),
+          'Idempotency-Key': key,
         },
         credentials: 'same-origin',
-        body: JSON.stringify({ text, priority: 'normal' }),
+        body: JSON.stringify(bodyObj),
       });
+
+    try {
+      let res: Response;
+      try {
+        res = await postOnce();
+      } catch {
+        // One idempotent retry using the exact same Idempotency-Key (§6.2).
+        res = await postOnce();
+      }
+      if (res.ok) {
+        setSendStatus({ text, state: 'sent' });
+      } else {
+        setSendStatus({ text, state: 'failed' });
+      }
     } catch {
-      // Offline outbox handles retries.
+      setSendStatus({ text, state: 'failed' });
+    }
+  };
+
+  const ackOrder = async (eventId: string) => {
+    try {
+      const res = await fetch(`/api/v1/incidents/${session.incident.id}/messages/${eventId}/ack`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ response: 'Copy' }),
+      });
+      if (res.ok) {
+        setAckedIds((prev) => ({ ...prev, [eventId]: true }));
+      }
+    } catch {
+      // ignore transient error
     }
   };
 
@@ -311,21 +364,89 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
                 messageEvents.map((ev) => {
                   let text = ev.body;
                   let callsign = '';
+                  let priority = 'normal';
+                  let isPrivate = Array.isArray(ev.audience) && ev.audience.length > 0;
                   try {
-                    const parsed = JSON.parse(ev.body) as { text?: string; sender?: { callsign?: string } };
+                    const parsed = JSON.parse(ev.body) as {
+                      text?: string;
+                      priority?: string;
+                      sender?: { callsign?: string };
+                    };
                     text = parsed.text ?? ev.body;
+                    priority = parsed.priority ?? 'normal';
                     callsign = parsed.sender?.callsign ?? '';
                   } catch {
                     // keep raw string
                   }
+                  if (ev.audience && ev.audience.length > 0) isPrivate = true;
                   return (
-                    <div key={ev.id} className="rounded bg-neutral-950/60 px-2 py-1.5">
-                      {callsign && <span className="mr-1.5 font-mono font-semibold text-amber-400">{callsign}</span>}
-                      <span className="text-neutral-100">{text}</span>
+                    <div
+                      key={ev.id}
+                      className={`rounded px-2 py-1.5 ${
+                        priority === 'order' ? 'border border-amber-500/60 bg-amber-950/50' : 'bg-neutral-950/60'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          {callsign && <span className="mr-1.5 font-mono font-semibold text-amber-400">{callsign}</span>}
+                          {isPrivate && (
+                            <span className="mr-1.5 rounded bg-neutral-800 px-1 py-0.5 text-[10px] text-sky-300">DM</span>
+                          )}
+                          {priority === 'order' && (
+                            <span className="mr-1.5 rounded bg-amber-500 px-1 py-0.5 text-[10px] font-bold text-neutral-950">ORDER</span>
+                          )}
+                          <span className="text-neutral-100">{text}</span>
+                        </div>
+                        {priority === 'order' && (
+                          <button
+                            type="button"
+                            onClick={() => void ackOrder(ev.id)}
+                            disabled={Boolean(ackedIds[ev.id])}
+                            className="shrink-0 rounded bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white disabled:bg-emerald-900 disabled:text-emerald-300"
+                          >
+                            {ackedIds[ev.id] ? 'Acknowledged' : 'Acknowledge'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })
               )}
+            </div>
+            {sendStatus && (
+              <p role="status" className="text-[11px] text-neutral-300">
+                {sendStatus.state === 'pending'
+                  ? 'Not sent yet — sending…'
+                  : sendStatus.state === 'sent'
+                    ? 'Sent'
+                    : 'Not sent yet — failed'}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <select
+                aria-label="Send to"
+                value={msgTarget}
+                onChange={(e) => setMsgTarget(e.target.value)}
+                className="min-h-9 flex-1 rounded-lg border border-neutral-700 bg-neutral-900 px-2 text-xs text-white"
+              >
+                <option value="">Everyone</option>
+                {enrichedMembers
+                  .filter((m) => m.id !== session.participant.id)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.callsign} · {m.displayName}
+                    </option>
+                  ))}
+              </select>
+              <select
+                aria-label="Priority"
+                value={msgPriority}
+                onChange={(e) => setMsgPriority(e.target.value as 'normal' | 'order')}
+                className="min-h-9 rounded-lg border border-neutral-700 bg-neutral-900 px-2 text-xs text-white"
+              >
+                <option value="normal">Normal</option>
+                <option value="order">Order</option>
+              </select>
             </div>
             <div className="flex gap-2">
               <input
@@ -460,15 +581,33 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
 }
 
 export function App() {
-  const [inviteToken] = useState<string | null>(() => readInitialInviteToken());
-  const [session, setSession] = useState<JoinedSession | null>(null);
+  const [inviteToken, setInviteToken] = useState<string | null>(() => readInitialInviteToken());
+  const [session, setSession] = useState<JoinedSession | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.sessionStorage.getItem('ir_active_session');
+      return raw ? (JSON.parse(raw) as JoinedSession) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const handleJoined = useCallback((s: JoinedSession) => {
+    try {
+      window.sessionStorage.setItem('ir_active_session', JSON.stringify(s));
+    } catch {
+      // ignore storage errors
+    }
+    setSession(s);
+    setInviteToken(null);
+  }, []);
+
+  if (inviteToken) {
+    return <JoinScreen token={inviteToken} onJoined={handleJoined} />;
+  }
 
   if (session) {
     return <ActiveRoom session={session} />;
-  }
-
-  if (inviteToken) {
-    return <JoinScreen token={inviteToken} onJoined={setSession} />;
   }
 
   return (
