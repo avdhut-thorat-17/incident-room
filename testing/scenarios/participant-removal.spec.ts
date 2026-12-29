@@ -64,16 +64,22 @@ test('participant-removal: removed user receives neither new messages nor marker
     await owner.page.getByRole('button', { name: 'Send' }).click();
     await expect(owner.page.getByRole('log', { name: 'Messages' })).toContainText(postMsg, { timeout: 5_000 });
 
-    // Owner moves marker ~215 m away and triggers an immediate location publish.
+    // Owner moves marker ~215 m away; poll up to 20 s until the owner actually sees the marker move.
     await owner.context.setGeolocation(MOVED_POS);
-    await owner.page.getByRole('button', { name: 'Stop sharing' }).click();
-    await owner.page.getByRole('button', { name: 'Share my location' }).click();
-    await owner.page.waitForTimeout(2_000);
-
-    const movedMarkerOnOwner = await readMarkerLatLon(owner.page, 'person Asha');
-    expect(movedMarkerOnOwner, 'Precondition failed: owner marker unreadable after move').not.toBeNull();
-    const movedDistanceM = haversineMeters(startMarkerOnRemoved!, movedMarkerOnOwner!);
-    expect(movedDistanceM, `Precondition failed: owner marker moved only ${movedDistanceM.toFixed(1)} m`).toBeGreaterThan(80);
+    await expect
+      .poll(
+        async () => {
+          const pos = await readMarkerLatLon(owner.page, 'person Asha');
+          if (!pos) return 0;
+          return haversineMeters(startMarkerOnRemoved!, pos);
+        },
+        {
+          timeout: 20_000,
+          intervals: [500, 1_000],
+          message: 'Precondition failed: owner marker did not move >80 m within 20 s',
+        },
+      )
+      .toBeGreaterThan(80);
 
     // Give any leaked live event or position frame time to arrive.
     await removed.page.waitForTimeout(2_500);
