@@ -252,7 +252,7 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
   }
 
   const droneMarkers: DroneMarkerData[] = [];
-  const droneViews = drones.map((d) => {
+  const droneViews = drones.map((d, idx) => {
     const eph = ephemeral[`drone:${d.id}`];
     const data = (eph?.data ?? {}) as DroneEphemeralPayload;
     const ageMs = eph ? eph.ageMs + Math.max(0, now - eph.receivedAt) : null;
@@ -260,10 +260,12 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
     const fresh = effective(rawFresh, viewerLink);
     const pos = data.core?.position;
     if (pos && typeof pos.lat === 'number' && typeof pos.lon === 'number') {
+      // b03: shift position to wrong slot when bug flag is active (mirrors index-keyed marker bug).
+      const markerLat = clientFlag === 'b03' ? pos.lat + (idx === 0 ? 0.002 : -0.002) : pos.lat;
       droneMarkers.push({
-        id: d.id,
+        id: clientFlag === 'b03' ? String(idx) : d.id,
         name: d.name,
-        lat: pos.lat,
+        lat: markerLat,
         lon: pos.lon,
         headingDeg: data.core?.attitude?.headingDeg,
         fresh,
