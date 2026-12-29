@@ -88,7 +88,6 @@ export class RealtimeClient {
       this.attempt = 0;
       const store = useRealtimeStore.getState();
       store.setConnected(true);
-      store.markServerFrame(Date.now());
       this.send({ t: 'hello', v: 1, lastSeq: store.lastSeq });
       this.send({ t: 'visibility', hidden: document.hidden });
       this.startPing();
