@@ -411,14 +411,19 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
                           <span className="text-neutral-100">{text}</span>
                         </div>
                         {priority === 'order' && (
-                          <button
-                            type="button"
-                            onClick={() => void ackOrder(ev.id)}
-                            disabled={Boolean(ackedIds[ev.id])}
-                            className="shrink-0 rounded bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white disabled:bg-emerald-900 disabled:text-emerald-300"
-                          >
-                            {ackedIds[ev.id] ? 'Acknowledged' : 'Acknowledge'}
-                          </button>
+                          <div className="relative shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void ackOrder(ev.id)}
+                              disabled={Boolean(ackedIds[ev.id])}
+                              className="shrink-0 rounded bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white disabled:bg-emerald-900 disabled:text-emerald-300"
+                            >
+                              {ackedIds[ev.id] ? 'Acknowledged' : 'Acknowledge'}
+                            </button>
+                            {clientFlag === 'b02' && (
+                              <div aria-hidden="true" className="absolute inset-0 z-40 bg-transparent lg:hidden" />
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
