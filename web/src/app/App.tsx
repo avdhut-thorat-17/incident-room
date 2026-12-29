@@ -554,7 +554,7 @@ function ActiveRoom({ session }: { session: JoinedSession }) {
           {activeDrone ? (
             <>
               <WhepDroneVideo
-                url={activeDrone.videoUrl}
+                url={clientFlag === 'b04' ? (droneViews[0]?.videoUrl ?? null) : activeDrone.videoUrl}
                 label={activeDrone.dto.name}
                 viewerLink={viewerLink}
               />
